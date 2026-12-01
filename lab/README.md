@@ -24,6 +24,7 @@ Requires Python 3.11+ and Ollama running on `http://localhost:11434`.
 ```powershell
 ollama pull devstral-small-2
 ollama pull hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M
+ollama pull qwen3.6:35b-a3b
 
 cd local-llm-lab
 python -m venv .venv
@@ -43,6 +44,7 @@ If `Activate.ps1` is blocked by the execution policy, either run
 python chat.py                                  # devstral, "neutral" system prompt
 python chat.py --model hermes --no-think        # hide Hermes <think> blocks (still logged)
 python chat.py -m devstral --system coder
+python chat.py -m qwen --no-think               # Qwen 3.6 35B-A3B (MoE)
 python chat.py --system "Answer only in Catalan."
 ```
 

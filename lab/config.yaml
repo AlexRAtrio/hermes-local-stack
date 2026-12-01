@@ -20,6 +20,13 @@ models:
       top_p: 0.95
     extra_body:
       top_k: 20
+  qwen:
+    name: qwen3.6:35b-a3b     # MoE: 35B total, ~3B active per token
+    params:
+      temperature: 0.6
+      top_p: 0.95
+    extra_body:
+      top_k: 20
 
 system_presets:
   coder: >-
