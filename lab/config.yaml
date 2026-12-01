@@ -1,0 +1,33 @@
+# Ollama's OpenAI-compatible endpoint.
+base_url: http://localhost:11434/v1
+api_key: ollama            # Ollama ignores it, but the openai client needs a value
+
+default_model: devstral
+default_system: neutral    # preset name, literal text, or empty for none
+
+# alias -> Ollama model name + sampling defaults.
+# `params` go straight into chat.completions.create(); `extra_body` is merged
+# into the raw JSON request (for options the openai client doesn't know about).
+models:
+  devstral:
+    name: devstral-small-2
+    params:
+      temperature: 0.15
+  hermes:
+    name: hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M
+    params:
+      temperature: 0.6
+      top_p: 0.95
+    extra_body:
+      top_k: 20
+
+system_presets:
+  coder: >-
+    You are a senior software engineer. Give correct, idiomatic, minimal code.
+    Explain only what is non-obvious. Prefer the standard library. If a
+    requirement is ambiguous, state the assumption you made.
+  neutral: >-
+    You are a helpful assistant. Answer accurately and say when you are unsure.
+  concise: >-
+    Answer in as few words as possible. No preamble, no summary, no caveats
+    unless they change the answer.

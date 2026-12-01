@@ -1,0 +1,109 @@
+# local-llm-lab
+
+A small playground for local models served by [Ollama](https://ollama.com), using the
+`openai` Python client against Ollama's OpenAI-compatible endpoint
+(`http://localhost:11434/v1`).
+
+| script | what it does |
+|---|---|
+| `chat.py` | interactive streaming chat with slash commands and tokens/sec after each reply |
+| `ask.py` | one-shot prompt from args or stdin; prints only the answer (pipe-friendly) |
+| `compare.py` | same prompt to each model in turn; writes answers plus timing to `runs/<timestamp>.md` |
+
+Model aliases, sampling defaults and system-prompt presets live in [`config.yaml`](config.yaml).
+Every conversation is saved as JSON in `logs/` (gitignored).
+
+> **Model weights are not in this repo.** Ollama keeps them in its own storage
+> (`%USERPROFILE%\.ollama\models` by default, or wherever `OLLAMA_MODELS` points).
+> This repo only holds code and config.
+
+## Setup (PowerShell)
+
+Requires Python 3.11+ and Ollama running on `http://localhost:11434`.
+
+```powershell
+ollama pull devstral-small-2
+ollama pull hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M
+
+cd local-llm-lab
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+If `Activate.ps1` is blocked by the execution policy, either run
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and call
+`.\.venv\Scripts\python.exe chat.py` directly.
+
+## Usage
+
+### chat
+
+```powershell
+python chat.py                                  # devstral, "neutral" system prompt
+python chat.py --model hermes --no-think        # hide Hermes <think> blocks (still logged)
+python chat.py -m devstral --system coder
+python chat.py --system "Answer only in Catalan."
+```
+
+Inside the chat:
+
+```
+/model hermes        switch model, keep history       (/model alone lists them)
+/system concise      preset name or literal text      (/system alone shows it)
+/reset               clear history, start a new log file
+/save [path]         write the JSON now (it's also saved after every reply)
+/quit
+```
+
+After each reply you get a line like
+`[412 tok | 38.5 tok/s | first token 0.61s | total 11.31s]`.
+tok/s is generation speed (completion tokens divided by time after the first token).
+If Ollama doesn't report token usage the numbers are prefixed with `~` and count
+streamed chunks instead.
+
+### ask
+
+```powershell
+python ask.py "what does git reflog do? one paragraph"
+python ask.py -m hermes -s concise "capital of Australia?"
+Get-Content .\traceback.txt | python ask.py "explain this error"
+git diff | python ask.py -s coder "review this diff" > review.md
+python ask.py --stats "hello"        # timing goes to stderr, answer to stdout
+```
+
+`ask.py` hides `<think>` blocks by default; add `--think` to see them.
+
+### compare
+
+```powershell
+python compare.py "write a python function that merges overlapping intervals"
+Get-Content .\prompt.txt | python compare.py -s coder
+python compare.py --models hermes devstral "..."
+```
+
+Models run one after another (they don't fit in memory together) and each one is
+unloaded when it's done. The report path is printed at the end. The first-token time
+includes loading the model into memory.
+
+### tests
+
+```powershell
+pytest
+```
+
+The tests use a fake client; they never call a model.
+
+## Errors
+
+If Ollama isn't running you get `can't reach Ollama at http://localhost:11434/v1 ...`.
+If a model isn't pulled you get the exact command, e.g.
+`ollama pull hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M`.
+
+## Notes
+
+- **Hermes `top_k`** is sent through `extra_body` as requested in `config.yaml`. Ollama's
+  OpenAI-compatible endpoint documents only a subset of sampling options, so it may
+  ignore `top_k`. If that matters, bake it into a custom model with a Modelfile
+  (`PARAMETER top_k 20`) and point the `hermes` alias at that.
+- To add a model: `ollama pull <name>`, then add an alias under `models:` in `config.yaml`.
