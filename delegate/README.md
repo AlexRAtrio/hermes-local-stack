@@ -79,10 +79,14 @@ asks Windows not to sleep (no setting is changed; it stops when unplugged or whe
 ### Add it to Claude
 
 claude.ai → Settings → Connectors → Add custom connector:
-- URL: `https://<laptop>.<tailnet>.ts.net/mcp`
-- Authentication: a request header `Authorization` with value `Bearer <DELEGATE_TOKEN from .env>`
+- MCP server URL: `https://<laptop>.<tailnet>.ts.net/mcp`
+- Authentication: **No sign-in**
+- Request headers (may be under **Advanced**): header `authorization`, value
+  `Bearer <DELEGATE_TOKEN from .env>` typed exactly like that (Claude adds no prefix), marked Required.
 
-Connectors added on claude.ai also appear in the mobile apps.
+Request-header auth is a **beta available to some organizations only**. If the dialog has no
+Request headers section, this server needs an OAuth sign-in instead (not built yet). Authentication
+settings can't be edited after adding a connector: to change the token, remove and re-add it.
 
 ## Operating it
 
