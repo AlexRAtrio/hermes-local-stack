@@ -1,4 +1,5 @@
-"""Keeps the "Hermes model" desktop shortcut's colour in step with Ollama: green while the model is
+"""Keeps the "Hermes Console" desktop shortcut's colour in step with Ollama (the shortcut itself, which
+opens the console, is created by hermes-console's make-shortcut.ps1 with the icons in assets/): green while the model is
 loaded (in RAM/VRAM), gray when it isn't, whatever loaded or unloaded it (the icon, keep-warm, a
 delegated task, Ollama's 5-minute unload). Runs as a thread in host_helper.py.
 """
@@ -17,7 +18,7 @@ from pathlib import Path
 from warm import same_model
 
 log = logging.getLogger("delegate.icon")
-SHORTCUT_NAME = "Hermes model.lnk"
+SHORTCUT_NAME = "Hermes Console.lnk"
 
 
 def desktop_dir() -> Path:

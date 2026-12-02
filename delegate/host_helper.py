@@ -2,9 +2,9 @@
 
 One process, started at logon by Task Scheduler (install-autostart.ps1):
   - ollama-guard: filtered proxy that is the container's only way to reach Ollama
-  - keep-warm:    keeps the Hermes model loaded in Ollama (switch with warm.ps1 / the desktop icon)
+  - keep-warm:    keeps the Hermes model loaded in Ollama (switch in hermes-console or with warm.ps1)
   - keep-awake:   stops Windows sleeping while plugged in
-  - icon sync:    the "Hermes model" desktop icon is green while the model is loaded, gray when not
+  - icon sync:    the "Hermes Console" desktop icon is green while the model is loaded, gray when not
 """
 from __future__ import annotations
 

@@ -198,10 +198,10 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
     PageBreak(),
     Paragraph("7. Console, model, delegation from Claude, upkeep", h2),
     table([
-        ("Hermes Console", "Start menu → <b>Hermes Console</b>: status, load / unload, switch the model behind Hermes, "
-                           "token savings, logs, and a chat with Hermes that bypasses Claude."),
-        ("Hermes model icon", "Shows the live state (green = model loaded in RAM, gray = not); click to load / unload it. "
-                              f"Same as {mono('.\\warm.ps1 on|off|status')}."),
+        ("Hermes Console", "Desktop icon <b>Hermes Console</b> (also in the Start menu): status, load / unload, switch "
+                           "the model behind Hermes, token savings, logs, and a chat with Hermes that bypasses Claude."),
+        ("Icon colour", "Green H = model loaded in RAM, gray H = not. Load / unload in the console's Overview tab, "
+                        f"or {mono('.\\warm.ps1 on|off|status')}."),
         ("Claude delegation", "The claude.ai connector sends research and small code tasks to Hermes in this container. "
                               f"Savings report: {mono('.\\usage.ps1')}."),
         ("Logs", f"{mono('docker logs hermes-box')}; Hermes's own: {mono('/opt/data/logs')} in the container; "

@@ -7,7 +7,7 @@ usage: Claude spends tokens on a short brief and the final answer instead of on 
 
 Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack). For a status page, model switching,
 the savings report and a direct chat with Hermes, use [hermes-console](https://github.com/AlexRAtrio/hermes-console)
-(Start menu → Hermes Console).
+(the **Hermes Console** icon on the desktop).
 
 Hermes runs inside an isolated Docker container (**hermes-box**), so it can have a terminal, files,
 code execution and a browser without access to your files, accounts or home network.
@@ -78,7 +78,6 @@ python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.
 Start-ScheduledTask hermes-delegate
 docker compose up -d --build    # hermes-box (Docker Desktop: "Start when you sign in" on)
 .\push-token.ps1                # token into the container
-.\make-shortcut.ps1             # "Hermes model" desktop shortcut
 ```
 
 `%USERPROFILE%\.wslconfig` caps the Docker VM at 5 GB (`memory=5GB`), so it can't squeeze the ~22 GB model.
@@ -104,7 +103,7 @@ Request-header auth is a beta for some organizations; auth settings can't be edi
 | | |
 |---|---|
 | Interactive Hermes | `hermes` in any terminal (same as `docker exec -it -w /opt/data/workspace hermes-box hermes`) |
-| Load / unload the model | **Hermes model** desktop shortcut, or `.\warm.ps1 on|off|status` |
+| Load / unload the model | hermes-console (Overview tab), or `.\warm.ps1 on|off|status` |
 | Tokens saved | `.\usage.ps1 [--days 7]` (method: top of [usage.py](usage.py)) |
 | Test a task | `.\.venv\Scripts\python.exe check.py --task "..."` |
 | Logs | `docker logs hermes-box`, `docker exec hermes-box tail /app/logs/server.log`, Windows: `logs\host.log` |
@@ -123,7 +122,8 @@ connector instructions name whatever `model.default` is (read at server start).
 
 Ollama unloads a model 5 minutes after its last request, and loading it again takes ~20 s (~18–22 GB into
 RAM/VRAM). Keep-warm (in `host_helper.py`) pins `qwen3.6-agent` instead, checking once a minute, unless
-switched off with `warm.ps1 off` or the desktop icon. The icon shows the live state, checked every 10 s by the helper:
+switched off in hermes-console or with `warm.ps1 off`. The **Hermes Console** desktop icon (created by hermes-console's
+`make-shortcut.ps1`, with the icons in `assets/`) shows the live state, checked every 10 s by the helper:
 green = the model is loaded (in RAM), gray = it isn't, whatever loaded or unloaded it. The setting lives in
 `data\warm.json` and survives restarts. If another model is loaded (e.g. the local-llm lab), keep-warm waits
 instead of evicting it. At 64K context the model runs ~82% on CPU (system RAM), 18% on the 8 GB GPU.
