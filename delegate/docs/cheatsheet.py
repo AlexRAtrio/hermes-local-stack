@@ -95,7 +95,7 @@ $m = [Environment]::GetEnvironmentVariable('Path','Machine')
 $u = [Environment]::GetEnvironmentVariable('Path','User')
 $env:Path = "$m;$u"
 """),
-    Paragraph("The first answer can take ~20 s more if the model isn't loaded (see section 6). Expect "
+    Paragraph("The first answer can take ~20 s more if the model isn't loaded (see section 7). Expect "
               "roughly 10-60 s per agent step on this laptop.", small),
 
     Paragraph("2. Inside a session", h2),
@@ -134,7 +134,32 @@ docker exec hermes-box ls -la /opt/data/workspace           # what's there
     Paragraph("Or skip files: give Hermes URLs, or paste text into the chat.", small),
 
     PageBreak(),
-    Paragraph("5. Example task: download a video from a page", h2),
+    Paragraph("5. Running code", h2),
+    Paragraph("Hermes can write and run code in its sandbox, both when you chat with it and in tasks Claude "
+              "delegates. Just ask in plain words; it uses its terminal and execute_code tools.", body),
+    table([
+        ("Available", f"{mono('python3')} + {mono('pip install')} (packages persist between tasks), "
+                      f"{mono('node')} + {mono('npm')}, {mono('ffmpeg')}, {mono('git')}, {mono('curl')}. "
+                      "No GPU, no root (no apt-get)."),
+        ("Good for", "Fetch data and compute or tabulate it; check what a snippet or library version really "
+                     "does; parse or convert a downloaded file; quick experiments that need a real interpreter."),
+        ("Not for", "Anything needing your files or accounts, a GPU, or long-running jobs (delegated tasks "
+                    "stop after 15 minutes)."),
+        ("Ask for proof", "\"Show the command you ran and its real output\": the answer then shows what ran, "
+                          "not what it expects."),
+        ("Results", "Files it writes stay in /opt/data/workspace: copy them out (section 4) or ask for the "
+                    "content in the reply."),
+    ], [30 * mm, W - 30 * mm], is_mono=False),
+    Paragraph("Example prompt:", body),
+    code(r"""
+Download https://endoflife.date/api/python.json. With Python and pandas (pip install it),
+list the release cycles still supported today with their latest patch and days until EOL.
+Show the script, the command you ran and its real output.
+"""),
+    Paragraph("From Claude: ask it to use Hermes for a small code job, e.g. \"have Hermes check how many "
+              "rows that CSV at <URL> has per year\". Claude gets the result as text.", small),
+
+    Paragraph("6. Example task: download a video from a page", h2),
     note("<b>Reality check:</b> many players use a " + mono("blob:https://...") + " URL, which only exists "
          "inside the page and can't be downloaded. Give the agent the <b>page URL</b> (yt-dlp handles over a "
          "thousand sites) or the stream URLs from the DevTools <b>Network</b> tab (filter m3u8 / mpd / mp4, "
@@ -170,11 +195,12 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
     ], [34 * mm, W - 34 * mm], is_mono=False),
     Paragraph("Only download videos you have the right to save; many sites' terms forbid it.", small),
 
-    Paragraph("6. Model, delegation from Claude, upkeep", h2),
+    PageBreak(),
+    Paragraph("7. Model, delegation from Claude, upkeep", h2),
     table([
-        ("Hermes model icon", "Click to load / unload the model (green = loaded and kept loaded, gray = off). "
+        ("Hermes model icon", "Shows the live state (green = model loaded in RAM, gray = not); click to load / unload it. "
                               f"Same as {mono('.\\warm.ps1 on|off|status')}."),
-        ("Claude delegation", "The claude.ai connector sends research tasks to Hermes in this container. "
+        ("Claude delegation", "The claude.ai connector sends research and small code tasks to Hermes in this container. "
                               f"Savings report: {mono('.\\usage.ps1')}."),
         ("Logs", f"{mono('docker logs hermes-box')}; Hermes's own: {mono('/opt/data/logs')} in the container; "
                  f"Windows helper: {mono('logs\\host.log')}."),
@@ -183,7 +209,7 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
     ], [34 * mm, W - 34 * mm], is_mono=False),
     Paragraph("Run those PowerShell commands from C:\\src\\hermes-delegate.", small),
 
-    Paragraph("7. Where things live", h2), table([
+    Paragraph("8. Where things live", h2), table([
         ("hermes-box:/opt/data", "Hermes's home (volume hermes-data): config, .env with the Tavily key, "
                                  "sessions, memories, logs; working folder in workspace/."),
         ("hermes-delegate\\", "Container, MCP server, scripts, README (git repo)."),
