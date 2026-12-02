@@ -11,6 +11,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import shlex
 import sys
 import time
@@ -61,6 +62,21 @@ RUN_BUDGET = int(os.environ.get("DELEGATE_RUN_BUDGET_S", "900"))
 MAX_WAIT = 55   # seconds one tool call may block; longer waits risk the client's tool timeout
 SANDBOXED = "terminal" in TOOLSETS.split(",")
 
+
+def hermes_model() -> str:
+    """The model in Hermes's config (model.default), so the instructions name whatever hermes-console set."""
+    try:
+        text = (Path(HERMES_HOME) / "config.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    block = re.search(r"^model:[^\n]*\n((?:[ \t]+[^\n]*\n|[ \t]*\n)*)", text, re.M)
+    m = block and re.search(r"^[ \t]+(?:default|model):[ \t]*[\"']?([^\"'\n#]+?)[\"']?[ \t]*(?:#.*)?$",
+                            block.group(1), re.M)
+    return m.group(1).strip() if m else ""
+
+
+MODEL = hermes_model()
+
 (ROOT / "logs").mkdir(exist_ok=True)
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -77,7 +93,7 @@ _EXTRA_USES = (". Also small self-contained code jobs: fetch data and compute, a
                "downloads; quick experiments that need a real interpreter. Ask it to show the commands it ran and "
                "their output" if SANDBOXED else "")
 INSTRUCTIONS = f"""\
-Hermes is a slower, cheaper research agent running on the user's laptop (a local ~35B model, Qwen 3.6)
+Hermes is a slower, cheaper research agent running on the user's laptop (a local open-weights model{f', ' + MODEL if MODEL else ''})
 with {_ABILITIES}.
 The user set this up to save Claude usage. Delegate when the task is self-contained web research that would
 otherwise cost you many searches or long page reads: comparing products/options, collecting facts or prices
