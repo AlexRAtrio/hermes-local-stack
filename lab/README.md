@@ -1,5 +1,9 @@
 # local-llm-lab
 
+Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack), next to
+[hermes-delegate](https://github.com/AlexRAtrio/hermes-delegate) and
+[hermes-console](https://github.com/AlexRAtrio/hermes-console), which share this laptop's Ollama.
+
 A small playground for local models served by [Ollama](https://ollama.com), using the
 `openai` Python client against Ollama's OpenAI-compatible endpoint
 (`http://localhost:11434/v1`).
