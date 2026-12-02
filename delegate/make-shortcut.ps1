@@ -49,7 +49,7 @@ Write-Host "Created $lnk"
 $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Hermes (sandbox).lnk'
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 $s.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$s.Arguments = '-NoProfile -Command "docker exec -it hermes-box hermes; if ($LASTEXITCODE) { Read-Host ''Is Docker Desktop running? Press Enter to close'' }"'
+$s.Arguments = '-NoProfile -Command "docker exec -it -w /opt/data/workspace hermes-box hermes; if ($LASTEXITCODE) { Read-Host ''Is Docker Desktop running? Press Enter to close'' }"'
 $s.WorkingDirectory = $root
 $s.Description = 'Interactive Hermes Agent inside the isolated hermes-box container'
 $s.IconLocation = (Join-Path $assets 'sandbox.ico') + ',0'
