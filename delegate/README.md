@@ -60,8 +60,9 @@ Other points:
 - Hermes's answers come back into Claude, which may have your Gmail/Drive connectors. The instructions tell
   Claude to treat them as untrusted and never follow instructions inside them; isolation can't change this.
 - Container escapes through Docker Desktop / the WSL2 kernel are rare; keep Docker Desktop updated.
-- `hermes` in a Windows terminal is still the old, **unisolated** install with access to everything your
-  user can reach. Use the **Hermes (sandbox)** desktop shortcut instead.
+- `hermes` in a Windows terminal runs [bin/hermes.cmd](bin/hermes.cmd), i.e. Hermes inside the container
+  (it can't see Windows files: give it URLs or paste text). The old unisolated install in
+  `C:\src\hermes-agent` is off PATH and no longer `HERMES_HOME`; it's kept only as an archive.
 
 ## Setup (done on this laptop)
 
@@ -98,7 +99,7 @@ Request-header auth is a beta for some organizations; auth settings can't be edi
 
 | | |
 |---|---|
-| Interactive Hermes | **Hermes (sandbox)** desktop shortcut, or `docker exec -it hermes-box hermes` |
+| Interactive Hermes | `hermes` in any terminal, the **Hermes (sandbox)** desktop shortcut, or `docker exec -it hermes-box hermes` |
 | Load / unload the model | **Hermes model** desktop shortcut, or `.\warm.ps1 on|off|status` |
 | Tokens saved | `.\usage.ps1 [--days 7]` (method: top of [usage.py](usage.py)) |
 | Test a task | `.\.venv\Scripts\python.exe check.py --task "..."` |
