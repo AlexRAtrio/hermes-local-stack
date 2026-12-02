@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="console-key" content="{{KEY}}">
+<title>Hermes Console</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">H</span> Hermes Console</div>
+  <nav id="tabs">
+    <button data-tab="overview" class="active">Overview</button>
+    <button data-tab="chat">Chat</button>
+    <button data-tab="model">Model</button>
+    <button data-tab="savings">Savings</button>
+    <button data-tab="guide">Guide</button>
+    <button data-tab="logs">Logs</button>
+  </nav>
+</header>
+
+<main>
+<!-- ============================================================ overview -->
+<section id="overview" class="tab active">
+  <div class="grid" id="status-cards"><div class="card muted">Checking…</div></div>
+  <div class="card">
+    <h2>Model in memory</h2>
+    <p class="muted">Same as the <b>Hermes model</b> desktop icon. Loaded, it answers right away and stays
+      in RAM (~22 GB) until you unload it. Unloaded, tasks still work: the model loads on demand (~20 s)
+      and leaves 5 minutes later.</p>
+    <div class="row">
+      <button id="btn-load" class="primary">Load and keep loaded</button>
+      <button id="btn-unload">Unload</button>
+      <span id="model-msg" class="muted"></span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Recent delegated tasks</h2>
+    <p class="muted">What Claude handed to Hermes through the connector.</p>
+    <div id="recent-tasks" class="muted">Loading…</div>
+  </div>
+</section>
+
+<!-- ============================================================ chat -->
+<section id="chat" class="tab">
+  <div class="chat-layout">
+    <aside class="chat-list">
+      <button id="btn-new-chat" class="primary wide">New chat</button>
+      <div id="chats"></div>
+    </aside>
+    <div class="chat-main">
+      <div id="messages">
+        <div class="empty">
+          <h2>Talk to Hermes directly</h2>
+          <p>No Claude in between: this uses only your laptop's model. Hermes has the same tools as in
+            Claude's delegated tasks (web search, pages, a browser, and a Linux sandbox where it can run code),
+            and none of your files or accounts.</p>
+          <p class="muted">Each message runs a new Hermes turn that resumes the conversation, so replies take
+            at least ~20 s, more with tools. Shift+Enter for a new line.</p>
+        </div>
+      </div>
+      <form id="chat-form">
+        <textarea id="chat-input" rows="3" placeholder="Ask Hermes… (Enter to send)"></textarea>
+        <div class="col">
+          <button type="submit" id="btn-send" class="primary">Send</button>
+          <button type="button" id="btn-stop" hidden>Stop</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ model -->
+<section id="model" class="tab">
+  <div class="card">
+    <h2>Which model is behind Hermes</h2>
+    <p class="muted">Switching changes it everywhere at once: Claude's delegated tasks, chat here,
+      <code>hermes</code> in a terminal, keep-warm and the desktop icon. Only models already downloaded in
+      Ollama are listed: to try another, <code>ollama pull &lt;name&gt;</code> in a terminal, then reload this page.
+      Hermes needs tool calling and a 64K context; if a model is set up with less, the console creates a
+      64K variant of it (same files, no extra disk).</p>
+    <div id="model-table" class="muted">Loading…</div>
+    <div id="switch-log"></div>
+  </div>
+  <div class="card">
+    <h2>Fitting this laptop</h2>
+    <p class="muted">RTX 4070 Laptop with 8 GB VRAM, 31 GB RAM, of which Docker's VM is capped at 5 GB.
+      A model larger than ~8 GB runs mostly on the CPU from system RAM: slower, but it works. Models above
+      ~24 GB won't fit alongside Windows. Smaller models answer faster and fit more on the GPU, but are
+      worse at multi-step tool use, which is all Hermes does.</p>
+  </div>
+</section>
+
+<!-- ============================================================ savings -->
+<section id="savings" class="tab">
+  <div class="card">
+    <div class="row space">
+      <h2>Claude tokens saved by delegating</h2>
+      <select id="days">
+        <option value="">All time</option><option value="30">Last 30 days</option>
+        <option value="7">Last 7 days</option><option value="1">Last 24 hours</option>
+      </select>
+    </div>
+    <div id="savings-summary" class="grid"></div>
+    <details>
+      <summary>How this is estimated</summary>
+      <p>For each finished task: <b>Claude used</b> is measured (the task text Claude wrote plus every reply the
+        connector sent back, at ~4 characters per token). Doing the task itself would have cost Claude somewhere
+        between <b>research</b> (the search results and page text Hermes read; a lower bound, since each is cut
+        at 5,000 characters) and <b>Hermes in</b> (Hermes's own input tokens summed over its steps; an upper
+        bound, since each step re-reads the conversation). Not counted: ~1K tokens of connector tool
+        descriptions per Claude conversation. Chats on this page bypass Claude entirely and aren't counted.</p>
+    </details>
+  </div>
+  <div class="card">
+    <h2>Tasks</h2>
+    <div id="savings-table" class="muted">Loading…</div>
+  </div>
+</section>
+
+<!-- ============================================================ guide -->
+<section id="guide" class="tab">
+  <div class="card">
+    <h2>What you can do</h2>
+    <table class="kv">
+      <tr><th>From Claude, anywhere</th><td>On your phone, claude.ai or another computer, ask Claude to
+        <i>use Hermes</i> for web research or a small code job. Claude sends a short brief through the
+        <b>hermes-delegate</b> connector and gets back only the answer, which saves its usage. Claude also
+        delegates on its own when a task fits (see <b>Savings</b>).</td></tr>
+      <tr><th>Chat here</th><td>The <b>Chat</b> tab: talk to Hermes with no Claude involved.</td></tr>
+      <tr><th>In a terminal</th><td><code>hermes</code> opens Hermes's own interactive session inside the
+        container (slash commands, <code>/new</code>, <code>/compress</code>, <code>/help</code>).</td></tr>
+      <tr><th>Run code</th><td>Ask in plain words. Hermes has Python with <code>pip install</code>, Node with
+        npm, ffmpeg, git and curl in a disposable Linux sandbox; no GPU, none of your files.
+        Ask it to show the commands it ran and their real output.</td></tr>
+      <tr><th>Move files</th><td>In: <code>docker cp C:\path\file.txt hermes-box:/opt/data/workspace/</code><br>
+        Out: <code>docker cp hermes-box:/opt/data/workspace/result.csv C:\src\hermes-work\</code></td></tr>
+      <tr><th>Load / unload the model</th><td><b>Overview</b> tab, the green/gray desktop icon, or
+        <code>.\warm.ps1 on|off|status</code> in the hermes-delegate folder.</td></tr>
+      <tr><th>Cheat sheet</th><td><code>C:\src\hermes-work\hermes-cheatsheet.pdf</code></td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2>What you can change</h2>
+    <table class="kv" id="change-table">
+      <tr><th>The model</th><td><b>Model</b> tab.</td></tr>
+      <tr><th>Keep loaded or not</th><td><b>Overview</b> tab or the desktop icon. Setting survives restarts.</td></tr>
+      <tr><th>Tools Claude's tasks get</th><td><code>DELEGATE_TOOLSETS</code> in <code>docker-compose.yml</code>
+        (now: <code id="set-toolsets">…</code>), then <code>docker compose up -d --build</code>. Removing
+        <code>terminal</code> turns off code running; the connector's instructions adjust by themselves.</td></tr>
+      <tr><th>Time limit per task</th><td><code>DELEGATE_RUN_BUDGET_S</code> (now: <span id="set-budget">…</span> s),
+        same file, same rebuild.</td></tr>
+      <tr><th>Container resources</th><td><code>mem_limit</code> (<span id="set-mem">…</span>), <code>cpus</code>
+        (<span id="set-cpus">…</span>) in <code>docker-compose.yml</code>. The Docker VM itself is capped by
+        <code>memory=5GB</code> in <code>%USERPROFILE%\.wslconfig</code> (then <code>wsl --shutdown</code>).</td></tr>
+      <tr><th>Hermes's own settings</th><td><code>docker exec -it hermes-box hermes config edit</code>
+        (personality, reasoning, memory…), then <code>docker restart hermes-box</code>.</td></tr>
+      <tr><th>Web search key</th><td>Tavily key in Hermes's <code>.env</code>:
+        <code>docker exec -it hermes-box hermes setup</code>. Use a separate key with a low spending cap.</td></tr>
+      <tr><th>Claude's access</th><td>New token: <code>.\new-token.ps1; .\push-token.ps1</code>, then re-add
+        the claude.ai connector. Cut access entirely: <code>tailscale funnel reset</code>
+        (back on: <code>tailscale funnel --bg 8765</code>).</td></tr>
+      <tr><th>Code</th><td><code id="set-dir">…</code> (hermes-delegate) and this app's folder; GitHub:
+        <code>AlexRAtrio/local-ai-stack</code> lists all the repos.</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2>How it fits together</h2>
+<pre class="diagram">Claude (phone, claude.ai) ──HTTPS + token──▶ Tailscale Funnel ──▶ 127.0.0.1:8765
+                                                                     │
+  ┌ Docker container hermes-box ─────────────────────────────────────┴───────────┐
+  │ delegate server (holds the token) ─▶ hermes chat … as user "hermes"          │
+  │ chat from this console ─────────────▶ hermes chat … as user "hermes"         │
+  │ firewall: internet yes; home network, Tailscale devices, laptop ports no     │
+  └─────────────┬────────────────────────────────────────────────────────────────┘
+                │ only door to the laptop: host.docker.internal:11435
+                ▼
+  Windows helper (Task Scheduler): ollama-guard ─▶ Ollama 127.0.0.1:11434 (GPU)
+                                   keep-warm, keep-awake, desktop icon</pre>
+    <p class="muted">Hermes can use the internet and anything inside its container (its config, memories,
+      the Tavily key), but not your files, browser sessions, home network or the rest of Ollama's API.
+      Its answers come from untrusted web pages: check anything important.</p>
+  </div>
+</section>
+
+<!-- ============================================================ logs -->
+<section id="logs" class="tab">
+  <div class="card">
+    <div class="row">
+      <select id="log-which">
+        <option value="server">Delegate server (tasks from Claude)</option>
+        <option value="host">Windows helper (guard, keep-warm, icon)</option>
+        <option value="container">Container start-up</option>
+      </select>
+      <button id="btn-logs">Refresh</button>
+    </div>
+    <pre id="log-text" class="log">…</pre>
+  </div>
+</section>
+</main>
+<div id="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

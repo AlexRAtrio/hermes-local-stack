@@ -1,0 +1,53 @@
+# hermes-console
+
+A small local web app to see and run the whole Hermes setup from one place, and to **chat with Hermes
+directly**, without Claude in between. Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack).
+
+| tab | what it does |
+|---|---|
+| **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load / unload the model (same as the green/gray desktop icon). Last delegated tasks. |
+| **Chat** | Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Streams text and tool calls, keeps conversations (each one resumes its Hermes session), Stop button. |
+| **Model** | The Ollama models already downloaded, and a one-click switch of the model behind Hermes (see below). |
+| **Savings** | Claude tokens saved by delegating, with the per-task table (from `usage.py --json` in hermes-delegate). |
+| **Guide** | What you can do, what you can change and where, how the parts fit together. |
+| **Logs** | Delegate server, Windows helper, container start-up. |
+
+## Start it
+
+Start menu → **Hermes Console** (created by `.\make-shortcut.ps1`; pin it to the taskbar if you like).
+It starts the server in the background if it isn't running, then opens http://127.0.0.1:8770/.
+The server keeps running until you sign out; it uses next to nothing while idle.
+
+```powershell
+python console.py            # foreground, logs in the terminal (stop with Ctrl+C)
+python console.py --open     # what the shortcut runs (with pythonw)
+python -m pytest -q tests    # offline tests (pytest needed; the app itself uses only the standard library)
+```
+
+Needs Python 3.11+ on Windows, Docker Desktop with the hermes-box container, Ollama, and the
+[hermes-delegate](https://github.com/AlexRAtrio/hermes-delegate) folder at `C:\src\hermes-delegate`
+(override with the `HERMES_DELEGATE_DIR` environment variable). Port: `HERMES_CONSOLE_PORT` (default 8770).
+
+## Switching the model
+
+Only models already in Ollama are offered (`ollama pull <name>` first). A model must support tool calling
+and a 64K context. Switching:
+
+1. creates `<name>-hermes`, the same weights with `num_ctx 65536`, if the model is set up with less
+   (no download, no extra disk);
+2. sets `model.default` in Hermes's config inside the container (`hermes config set`), which delegated
+   tasks, chat here and `hermes` in a terminal all use;
+3. sets `DELEGATE_MODEL` in hermes-delegate's `.env` and restarts the Windows helper, so keep-warm and the
+   desktop icon follow;
+4. unloads the old model and restarts hermes-box, so the connector instructions Claude reads name the new
+   model. If a delegated task is running it asks first, since the restart would cut it.
+
+## Security
+
+- Listens on 127.0.0.1 only. Every `/api` call needs a random key that's embedded in the page each run and a
+  localhost `Host` header, and cross-origin requests are refused: other websites open in your browser can't
+  call it (CSRF) or reach it through DNS rebinding.
+- It runs as you on Windows and drives Docker, so treat it like a terminal: anyone with access to your
+  Windows session can use it. Chat runs Hermes in the container as the unprivileged `hermes` user, with the
+  same isolation as delegated tasks (no Windows files, firewall to the home network and laptop).
+- Chats are saved in `data/chats/` (gitignored). Hermes keeps its own session history in the container.

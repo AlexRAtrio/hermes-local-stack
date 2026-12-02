@@ -1,0 +1,334 @@
+"use strict";
+const KEY = document.querySelector('meta[name="console-key"]').content;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (n) => (n == null ? "–" : Number(n).toLocaleString());
+const when = (t) => new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+async function api(path, body) {
+  const opts = { headers: { "X-Console-Key": KEY } };
+  if (body !== undefined) {
+    opts.method = "POST";
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({ error: r.statusText }));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function toast(msg, bad) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = bad ? "bad" : "";
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), bad ? 9000 : 5000);
+}
+
+// ------------------------------------------------------------------ tabs
+const loaders = {};
+function show(tab) {
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === tab));
+  location.hash = tab;
+  loaders[tab]?.();
+}
+document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.tab)));
+
+// ------------------------------------------------------------------ overview
+function card(title, value, detail, state) {
+  return `<div class="card stat ${state || ""}"><div class="label">${esc(title)}</div>
+    <div class="value">${value}</div><div class="detail">${detail || ""}</div></div>`;
+}
+
+async function loadStatus() {
+  let s;
+  try {
+    s = await api("/api/status");
+  } catch (e) {
+    $("#status-cards").innerHTML = card("Console", "error", esc(e.message), "bad");
+    return;
+  }
+  const loaded = s.ollama.loaded || [];
+  const c = s.container;
+  const cards = [
+    card("Hermes container", esc(c.state), c.started ? "since " + esc(c.started) : "Start Docker Desktop", c.state === "running" ? "ok" : "bad"),
+    card("Model", esc(s.hermes_model || s.delegate_model),
+      s.model_loaded ? `loaded · ${loaded.find((m) => m.name.startsWith(s.delegate_model))?.gb ?? ""} GB · ${loaded.find((m) => m.name.startsWith(s.delegate_model))?.gpu_pct ?? 0}% on GPU`
+        : "not loaded (loads on demand)", s.model_loaded ? "ok" : "idle"),
+    card("Keep loaded", s.keep_warm ? "on" : "off", s.keep_warm ? "kept in RAM until you unload it" : "unloads 5 min after the last use", s.keep_warm ? "ok" : "idle"),
+    card("Ollama", s.ollama.error ? "down" : "v" + esc(s.ollama.version),
+      s.ollama.error ? esc(s.ollama.error) : loaded.length ? "loaded: " + loaded.map((m) => esc(m.name)).join(", ") : "nothing loaded",
+      s.ollama.error ? "bad" : "ok"),
+    card("Windows helper", s.helper ? "running" : "stopped", s.helper ? "guard, keep-warm, icon" : "Start-ScheduledTask hermes-delegate", s.helper ? "ok" : "bad"),
+    card("Claude connector", s.funnel.on ? "reachable" : "off", s.funnel.on ? esc(s.funnel.url) : esc(s.funnel.detail || "Tailscale Funnel is off"), s.funnel.on ? "ok" : "idle"),
+  ];
+  if (s.hermes_model && s.hermes_model !== s.delegate_model)
+    cards.push(card("Mismatch", "check", `Hermes uses ${esc(s.hermes_model)} but keep-warm uses ${esc(s.delegate_model)}: re-select the model in the Model tab.`, "bad"));
+  $("#status-cards").innerHTML = cards.join("");
+  $("#btn-load").disabled = s.model_loaded && s.keep_warm;
+  $("#btn-unload").disabled = !s.model_loaded && !s.keep_warm;
+}
+
+async function loadRecent() {
+  try {
+    const u = await api("/api/usage");
+    $("#recent-tasks").innerHTML = taskTable(u.recent.slice(0, 5), false);
+  } catch (e) {
+    $("#recent-tasks").textContent = e.message;
+  }
+}
+
+$("#btn-load").onclick = async () => {
+  try {
+    $("#model-msg").textContent = (await api("/api/model/load", {})).message;
+    setTimeout(loadStatus, 2000);
+    setTimeout(loadStatus, 25000);
+  } catch (e) { toast(e.message, true); }
+};
+$("#btn-unload").onclick = async () => {
+  try {
+    $("#model-msg").textContent = (await api("/api/model/unload", {})).message;
+    loadStatus();
+  } catch (e) { toast(e.message, true); }
+};
+loaders.overview = () => { loadStatus(); loadRecent(); };
+setInterval(() => { if ($("#overview").classList.contains("active") && !document.hidden) loadStatus(); }, 10000);
+
+// ------------------------------------------------------------------ savings
+function taskTable(rows, full) {
+  if (!rows.length) return "<p class='muted'>No delegated tasks yet.</p>";
+  const head = full ? "<th>When</th><th>Task</th><th>Status</th><th>Time</th><th>Tools</th><th>Claude used</th><th>Research</th><th>Hermes in</th>"
+    : "<th>When</th><th>Task</th><th>Status</th><th>Time</th>";
+  return `<table class="data"><tr>${head}</tr>${rows.map((r) => `<tr>
+    <td class="nowrap">${when(r.created)}</td>
+    <td title="${esc(r.task)}">${esc(r.task.slice(0, full ? 110 : 90))}${r.error ? `<div class="err">${esc(r.error)}</div>` : ""}</td>
+    <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td>
+    <td class="num">${Math.round(r.elapsed_s)} s</td>
+    ${full ? `<td class="num">${r.tools}</td><td class="num">${num(r.claude_used)}</td><td class="num">${num(r.research)}</td><td class="num">${num(r.hermes_in)}</td>` : ""}
+  </tr>`).join("")}</table>`;
+}
+
+async function loadSavings() {
+  const days = $("#days").value;
+  try {
+    const u = await api("/api/usage" + (days ? "?days=" + days : ""));
+    const s = u.summary;
+    $("#savings-summary").innerHTML = [
+      card("Saved, estimated", `${num(s.saved_low)} – ${num(s.saved_high)}`, "Claude tokens", "ok"),
+      card("Claude actually used", num(s.claude_used), `tokens, ${s.counted} task${s.counted === 1 ? "" : "s"} counted`),
+      card("Claude doing it directly", `${num(s.direct_low)} – ${num(s.direct_high)}`, "tokens, estimated"),
+      card("Tasks", num(s.tasks), s.tasks - s.counted ? `${s.tasks - s.counted} failed, unfinished or untracked` : "all counted"),
+    ].join("");
+    $("#savings-table").innerHTML = taskTable(u.recent, true);
+  } catch (e) {
+    $("#savings-summary").innerHTML = card("Error", "–", esc(e.message), "bad");
+  }
+}
+$("#days").onchange = loadSavings;
+loaders.savings = loadSavings;
+
+// ------------------------------------------------------------------ model
+async function loadModels() {
+  $("#model-table").innerHTML = "<p class='muted'>Reading models from Ollama…</p>";
+  try {
+    const ms = await api("/api/models");
+    $("#model-table").innerHTML = `<table class="data"><tr><th>Model</th><th>Size</th><th>Params</th><th>Context set / max</th><th>Tools</th><th></th></tr>
+      ${ms.map((m) => {
+        const why = !m.tools ? "no tool calling" : m.max_ctx && m.max_ctx < 65536 ? "context too small" : "";
+        return `<tr class="${m.current ? "current" : ""}">
+          <td><b>${esc(m.name)}</b><div class="muted small">${esc(m.family)} ${esc(m.quant)}${m.thinking ? " · thinking" : ""}</div></td>
+          <td class="num">${m.gb} GB</td><td>${esc(m.params)}</td>
+          <td class="num">${m.num_ctx ? num(m.num_ctx) : "default"} / ${m.max_ctx ? num(m.max_ctx) : "?"}</td>
+          <td>${m.tools ? "yes" : "no"}</td>
+          <td>${m.current ? "<span class='pill done'>in use</span>"
+            : why ? `<span class='muted small'>${why}</span>`
+            : `<button data-model="${esc(m.name)}">Use this</button>`}</td></tr>`;
+      }).join("")}</table>`;
+    document.querySelectorAll("[data-model]").forEach((b) => (b.onclick = () => switchModel(b.dataset.model, false)));
+  } catch (e) {
+    $("#model-table").textContent = e.message;
+  }
+}
+
+async function switchModel(name, force) {
+  if (!force && !confirm(`Switch Hermes to ${name}?\n\nThis restarts the Hermes container and the Windows helper (a few seconds). Chats and settings are kept.`)) return;
+  $("#switch-log").innerHTML = `<p class="muted">Switching to ${esc(name)}…</p>`;
+  document.querySelectorAll("[data-model]").forEach((b) => (b.disabled = true));
+  try {
+    const r = await api("/api/model/switch", { name, force });
+    $("#switch-log").innerHTML = `<div class="ok-box"><b>Switched.</b><ul>${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ul></div>`;
+    loadModels();
+  } catch (e) {
+    if (e.message.startsWith("A delegated task is running") && confirm(e.message + "\n\nSwitch anyway?")) return switchModel(name, true);
+    $("#switch-log").innerHTML = `<div class="bad-box">${esc(e.message)}</div>`;
+    document.querySelectorAll("[data-model]").forEach((b) => (b.disabled = false));
+  }
+}
+loaders.model = loadModels;
+
+// ------------------------------------------------------------------ guide
+loaders.guide = async () => {
+  try {
+    const s = await api("/api/settings");
+    $("#set-toolsets").textContent = s.toolsets;
+    $("#set-budget").textContent = s.run_budget_s;
+    $("#set-mem").textContent = s.mem_limit;
+    $("#set-cpus").textContent = s.cpus;
+    $("#set-dir").textContent = s.delegate_dir;
+  } catch (e) { /* the static text still helps */ }
+};
+
+// ------------------------------------------------------------------ logs
+async function loadLogs() {
+  $("#log-text").textContent = "Loading…";
+  try {
+    const r = await api("/api/logs?which=" + $("#log-which").value + "&lines=300");
+    $("#log-text").textContent = r.text || "(empty)";
+    $("#log-text").scrollTop = $("#log-text").scrollHeight;
+  } catch (e) {
+    $("#log-text").textContent = e.message;
+  }
+}
+$("#btn-logs").onclick = loadLogs;
+$("#log-which").onchange = loadLogs;
+loaders.logs = loadLogs;
+
+// ------------------------------------------------------------------ chat
+let chatId = null;
+let sending = false;
+
+function md(text) {
+  // Small, safe Markdown: escape everything first, then add code, bold, italics, links, lists, headings.
+  const blocks = [];
+  const inline = [];
+  let s = esc(String(text).trim()).replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => { blocks.push(code); return `\u0000${blocks.length - 1}\u0000`; });
+  s = s.replace(/`([^`\n]+)`/g, (_, code) => { inline.push(code); return `\u0001${inline.length - 1}\u0001`; })
+    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+    .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<i>$2</i>")
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>')
+    .replace(/^#{1,6} (.*)$/gm, "<b class='h'>$1</b>")
+    .replace(/^\s*[-*] (.*)$/gm, "<span class='li'>• $1</span>")
+    .replace(/\n/g, "<br>");
+  return s.replace(/\u0001(\d+)\u0001/g, (_, i) => `<code>${inline[i]}</code>`)
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre>${blocks[i]}</pre>`);
+}
+
+function toolHtml(t) {
+  return `<details class="tool"><summary>🔧 ${esc(t.name)} <span class="muted">${esc((t.detail || "").slice(0, 120))}</span></summary>
+    ${t.detail && t.detail.length > 120 ? `<pre>${esc(t.detail)}</pre>` : ""}${t.output ? `<pre>${esc(t.output)}</pre>` : ""}</details>`;
+}
+
+function messageHtml(m) {
+  if (m.role === "user") return `<div class="msg user">${md(m.text)}</div>`;
+  const meta = [m.seconds ? `${Math.round(m.seconds)} s` : "", m.tokens?.total ? `${num(m.tokens.total)} tokens (local)` : ""].filter(Boolean).join(" · ");
+  return `<div class="msg hermes">${(m.tools || []).map(toolHtml).join("")}
+    <div class="body">${md(m.text || "")}</div>
+    ${m.error ? `<div class="err">${esc(m.error)}</div>` : ""}${meta ? `<div class="meta">${meta}</div>` : ""}</div>`;
+}
+
+async function loadChats() {
+  try {
+    const chats = await api("/api/chats");
+    $("#chats").innerHTML = chats.map((c) => `<div class="chat-item ${c.id === chatId ? "active" : ""}" data-id="${c.id}">
+      <span>${esc(c.title || "Untitled")}</span><button class="x" title="Delete" data-del="${c.id}">×</button></div>`).join("")
+      || "<p class='muted small'>No chats yet.</p>";
+    document.querySelectorAll(".chat-item").forEach((el) => (el.onclick = (ev) => { if (!ev.target.dataset.del) openChat(el.dataset.id); }));
+    document.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Delete this chat from the console? (Hermes keeps its own session history.)")) return;
+      await api("/api/chats/delete", { id: b.dataset.del });
+      if (chatId === b.dataset.del) newChat();
+      loadChats();
+    }));
+  } catch (e) { toast(e.message, true); }
+}
+
+async function openChat(id) {
+  if (sending) return;
+  const c = await api("/api/chats/" + id);
+  chatId = id;
+  $("#messages").innerHTML = c.messages.map(messageHtml).join("");
+  $("#messages").scrollTop = $("#messages").scrollHeight;
+  loadChats();
+}
+
+function newChat() {
+  if (sending) return;
+  chatId = null;
+  $("#messages").innerHTML = $("#messages").dataset.empty;
+  loadChats();
+  $("#chat-input").focus();
+}
+
+async function send(text) {
+  sending = true;
+  $("#btn-send").disabled = true;
+  $("#btn-stop").hidden = false;
+  $(".empty", $("#messages"))?.remove();
+  $("#messages").insertAdjacentHTML("beforeend", messageHtml({ role: "user", text }));
+  const reply = { role: "hermes", text: "", tools: [] };
+  $("#messages").insertAdjacentHTML("beforeend", `<div class="msg hermes live"><div class="tools"></div><div class="body"><span class="thinking">Hermes is working…</span></div></div>`);
+  const live = $("#messages .live");
+  const scroll = () => ($("#messages").scrollTop = $("#messages").scrollHeight);
+  scroll();
+  try {
+    const r = await fetch("/api/chat", {
+      method: "POST", headers: { "X-Console-Key": KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, message: text }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (!chunk.startsWith("data: ")) continue;
+        const ev = JSON.parse(chunk.slice(6));
+        if (ev.type === "chat") { chatId = ev.id; loadChats(); }
+        else if (ev.type === "text") { reply.text += ev.text; $(".body", live).innerHTML = md(reply.text); }
+        else if (ev.type === "tool") { reply.tools.push({ name: ev.name, detail: ev.detail, output: "" }); $(".tools", live).innerHTML = reply.tools.map(toolHtml).join(""); }
+        else if (ev.type === "tool_result") { if (reply.tools.length) reply.tools.at(-1).output = ev.output; $(".tools", live).innerHTML = reply.tools.map(toolHtml).join(""); }
+        else if (ev.type === "done") {
+          Object.assign(reply, { text: ev.text || reply.text, error: ev.error, tokens: ev.tokens, seconds: ev.seconds });
+          live.outerHTML = messageHtml(reply);
+        }
+        scroll();
+      }
+    }
+  } catch (e) {
+    live.outerHTML = messageHtml({ ...reply, error: e.message });
+  } finally {
+    sending = false;
+    $("#btn-send").disabled = false;
+    $("#btn-stop").hidden = true;
+    scroll();
+  }
+}
+
+$("#messages").dataset.empty = $("#messages").innerHTML;
+$("#btn-new-chat").onclick = newChat;
+$("#btn-stop").onclick = () => api("/api/chat/stop", {}).catch((e) => toast(e.message, true));
+$("#chat-form").onsubmit = (ev) => {
+  ev.preventDefault();
+  const text = $("#chat-input").value.trim();
+  if (!text || sending) return;
+  $("#chat-input").value = "";
+  send(text);
+};
+$("#chat-input").onkeydown = (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#chat-form").requestSubmit(); }
+};
+loaders.chat = loadChats;
+
+const tabFromHash = () => (document.getElementById(location.hash.slice(1))?.classList.contains("tab") ? location.hash.slice(1) : "overview");
+window.addEventListener("hashchange", () => { if (!$("#" + tabFromHash()).classList.contains("active")) show(tabFromHash()); });
+show(tabFromHash());

@@ -1,0 +1,455 @@
+"""What hermes-console does, without the web part: talks to Docker (hermes-box), Ollama and the
+hermes-delegate folder on this laptop. Standard library only.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+DELEGATE_DIR = Path(os.environ.get("HERMES_DELEGATE_DIR", r"C:\src\hermes-delegate"))
+CONTAINER = os.environ.get("HERMES_CONTAINER", "hermes-box")
+OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+GUARD = "http://127.0.0.1:11435"
+MIN_CTX = 65536           # Hermes refuses to start with less context than this
+CHAT_TOOLSETS = "web,terminal,file,browser,code_execution,todo"
+WORKDIR = "/opt/data/workspace"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+class Error(Exception):
+    """A failure worth showing to the user as is."""
+
+
+# ------------------------------------------------------------------ plumbing
+
+def run(args: list[str], timeout: float = 30, input: str | None = None) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout, input=input, creationflags=NO_WINDOW)
+    except FileNotFoundError:
+        raise Error(f"{args[0]} not found. Is it installed and on PATH?")
+    except subprocess.TimeoutExpired:
+        raise Error(f"{' '.join(args[:3])} ... took longer than {timeout:.0f}s")
+
+
+def dexec(*cmd: str, user: str | None = None, timeout: float = 30, input: str | None = None) -> str:
+    """Run a command inside the container; return stdout or raise Error with stderr."""
+    args = ["docker", "exec", *(["-i"] if input is not None else []), *(["-u", user] if user else []),
+            CONTAINER, *cmd]
+    p = run(args, timeout=timeout, input=input)
+    if p.returncode != 0:
+        err = "\n".join(l for l in (p.stderr or p.stdout).splitlines() if "install out of sync" not in l)
+        raise Error(err.strip()[-600:] or f"exit code {p.returncode}")
+    return p.stdout
+
+
+def ollama(path: str, body: dict | None = None, timeout: float = 10, base: str = OLLAMA) -> dict:
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(base + path, data=data, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raise Error(f"Ollama {path}: {e.code} {e.read().decode('utf-8', 'replace')[:300]}")
+    except OSError as e:
+        raise Error(f"Ollama isn't answering at {base} ({e})")
+    lines = [l for l in raw.splitlines() if l.strip()]
+    return json.loads(lines[-1]) if lines else {}
+
+
+def read_env() -> dict[str, str]:
+    out = {}
+    path = DELEGATE_DIR / ".env"
+    if path.exists():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            key, sep, value = line.strip().partition("=")
+            if sep and not key.startswith("#"):
+                out[key.strip()] = value.strip().strip('"')
+    return out
+
+
+def set_env_value(key: str, value: str) -> None:
+    """Set KEY=value in hermes-delegate's .env, keeping every other line (and the token) as it is."""
+    path = DELEGATE_DIR / ".env"
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.exists() else []
+    for i, line in enumerate(lines):
+        if line.strip().startswith(f"{key}="):
+            lines[i] = f"{key}={value}"
+            break
+    else:
+        lines.append(f"{key}={value}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def delegate_model() -> str:
+    """The model the Windows helper keeps warm and shows on the desktop icon."""
+    return read_env().get("DELEGATE_MODEL", "qwen3.6-agent")
+
+
+def config_model(config_text: str) -> str:
+    """model.default from Hermes's config.yaml (same parsing as hermes-delegate's server.py)."""
+    block = re.search(r"^model:[^\n]*\n((?:[ \t]+[^\n]*\n|[ \t]*\n)*)", config_text, re.M)
+    m = block and re.search(r"^[ \t]+(?:default|model):[ \t]*[\"']?([^\"'\n#]+?)[\"']?[ \t]*(?:#.*)?$",
+                            block.group(1), re.M)
+    return m.group(1).strip() if m else ""
+
+
+def hermes_model() -> str:
+    return config_model(dexec("cat", "/opt/data/config.yaml"))
+
+
+def same_model(a: str, b: str) -> bool:
+    norm = lambda n: n if ":" in n else n + ":latest"
+    return norm(a) == norm(b)
+
+
+# ------------------------------------------------------------------ status
+
+def warm_enabled() -> bool:
+    try:
+        return bool(json.loads((DELEGATE_DIR / "data" / "warm.json").read_text(encoding="utf-8-sig"))["enabled"])
+    except (OSError, ValueError, KeyError):
+        return True   # warm.py's default
+
+
+def status() -> dict:
+    out: dict = {"delegate_model": delegate_model(), "keep_warm": warm_enabled()}
+    p = run(["docker", "inspect", "-f", "{{.State.Status}}|{{.State.StartedAt}}", CONTAINER], timeout=10)
+    if p.returncode == 0:
+        state, started = p.stdout.strip().split("|", 1)
+        out["container"] = {"state": state, "started": started[:19].replace("T", " ") + " UTC"}
+    else:
+        out["container"] = {"state": "missing" if "No such" in p.stderr else "docker not running"}
+    try:
+        out["ollama"] = {"version": ollama("/api/version", timeout=3).get("version"), "loaded": [
+            {"name": m["name"], "gb": round(m["size"] / 2**30, 1),
+             "gpu_pct": round(100 * m.get("size_vram", 0) / m["size"]) if m.get("size") else 0,
+             "until": m.get("expires_at", "")[:19].replace("T", " ")}
+            for m in ollama("/api/ps", timeout=3).get("models", [])]}
+    except Error as e:
+        out["ollama"] = {"error": str(e)}
+    out["model_loaded"] = any(same_model(m["name"], out["delegate_model"]) for m in out["ollama"].get("loaded", []))
+    try:
+        ollama("/api/version", timeout=3, base=GUARD)
+        out["helper"] = True
+    except Error:
+        out["helper"] = False
+    if out["container"]["state"] == "running":
+        try:
+            out["hermes_model"] = hermes_model()
+        except Error as e:
+            out["hermes_model_error"] = str(e)
+    out["funnel"] = funnel()
+    return out
+
+
+def funnel() -> dict:
+    try:
+        p = run(["tailscale", "funnel", "status"], timeout=6)
+    except Error as e:
+        return {"on": False, "detail": str(e)}
+    urls = re.findall(r"(https://\S+)\s+\(Funnel on\)", p.stdout)
+    return {"on": bool(urls), "url": (urls[0] + "/mcp") if urls else "",
+            "detail": "" if urls else (p.stdout or p.stderr).strip()[:200]}
+
+
+# ------------------------------------------------------------------ model in memory
+
+def _write_warm(enabled: bool) -> None:
+    path = DELEGATE_DIR / "data" / "warm.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"enabled": enabled}), encoding="utf-8")
+
+
+def load_model() -> str:
+    """Same as clicking the desktop icon while gray: keep the model loaded from now on, and load it."""
+    _write_warm(True)
+    model = delegate_model()
+    threading.Thread(target=lambda: _quiet(ollama, "/api/generate", {"model": model, "keep_alive": -1}, 600),
+                     daemon=True).start()
+    return f"Loading {model} (about 20 s); it stays loaded until you unload it."
+
+
+def unload_model() -> str:
+    _write_warm(False)
+    model = delegate_model()
+    ollama("/api/generate", {"model": model, "keep_alive": 0}, timeout=30)
+    return f"{model} unloaded. Tasks still work: they load it on demand and it unloads 5 minutes later."
+
+
+def _quiet(fn, *args):
+    try:
+        fn(*args)
+    except Error:
+        pass
+
+
+# ------------------------------------------------------------------ models and switching
+
+def models() -> list[dict]:
+    current = ""
+    try:
+        current = hermes_model()
+    except Error:
+        pass
+    out = []
+    for m in ollama("/api/tags").get("models", []):
+        name = m["name"]
+        try:
+            show = ollama("/api/show", {"model": name})
+        except Error:
+            show = {}
+        info = show.get("model_info") or {}
+        max_ctx = next((v for k, v in info.items() if k.endswith(".context_length")), 0)
+        num_ctx = re.search(r"num_ctx\s+(\d+)", show.get("parameters") or "")
+        caps = show.get("capabilities") or []
+        out.append({"name": name, "gb": round(m["size"] / 2**30, 1),
+                    "params": (m.get("details") or {}).get("parameter_size", ""),
+                    "quant": (m.get("details") or {}).get("quantization_level", ""),
+                    "family": (m.get("details") or {}).get("family", ""),
+                    "max_ctx": max_ctx, "num_ctx": int(num_ctx.group(1)) if num_ctx else 0,
+                    "tools": "tools" in caps, "thinking": "thinking" in caps,
+                    "current": bool(current) and same_model(name, current)})
+    return out
+
+
+def variant_name(name: str) -> str:
+    base, _, tag = name.rpartition("/")[2].partition(":")
+    base = re.sub(r"[^a-z0-9._-]+", "-", base.lower()).strip("-")
+    tag = re.sub(r"[^a-z0-9._-]+", "-", tag.lower()).strip("-")
+    return f"{base}-{tag}-hermes" if tag and tag != "latest" else f"{base}-hermes"
+
+
+def running_task() -> bool:
+    out = dexec("sh", "-c", "grep -l '\"status\": \"running\"' /app/data/jobs/*.json 2>/dev/null || true")
+    return bool(out.strip())
+
+
+def switch_model(name: str, force: bool = False) -> list[str]:
+    """Point Hermes (delegated tasks, chat, interactive sessions) and the Windows helper at another model."""
+    steps: list[str] = []
+    info = next((m for m in models() if m["name"] == name), None)
+    if info is None:
+        raise Error(f"{name} isn't downloaded in Ollama (ollama pull it first)")
+    if not info["tools"]:
+        raise Error(f"{name} doesn't support tool calling, which Hermes needs for everything it does")
+    if info["max_ctx"] and info["max_ctx"] < MIN_CTX:
+        raise Error(f"{name} handles at most {info['max_ctx']:,} tokens of context; Hermes needs {MIN_CTX:,}")
+    if not force and running_task():
+        raise Error("A delegated task is running; switching restarts the container and would cut it. "
+                    "Wait for it to finish or switch anyway.")
+    target = name.removesuffix(":latest")
+    if info["num_ctx"] < MIN_CTX:
+        target = variant_name(name)
+        ollama("/api/create", {"model": target, "from": name, "parameters": {"num_ctx": MIN_CTX},
+                               "stream": False}, timeout=120)
+        steps.append(f"Created {target}: {name} with a {MIN_CTX // 1024}K context (no extra download or disk).")
+    old = delegate_model()
+    dexec("hermes", "config", "set", "model.default", target, timeout=60)
+    steps.append(f"Hermes config: model.default = {target}.")
+    set_env_value("DELEGATE_MODEL", target)
+    steps.append("hermes-delegate .env: DELEGATE_MODEL updated (keep-warm and the desktop icon follow it).")
+    if not same_model(old, target):
+        _quiet(ollama, "/api/generate", {"model": old, "keep_alive": 0}, 30)
+        steps.append(f"Unloaded {old}.")
+    restart_helper()
+    steps.append("Restarted the Windows helper.")
+    p = run(["docker", "restart", CONTAINER], timeout=90)
+    if p.returncode != 0:
+        raise Error("docker restart failed: " + p.stderr.strip()[-300:])
+    steps.append("Restarted hermes-box, so Claude's connector instructions name the new model "
+                 "(Claude sees it in new conversations).")
+    if warm_enabled():
+        steps.append("Keep-warm is on: the new model loads within a minute.")
+    return steps
+
+
+def restart_helper() -> None:
+    ps = "Stop-ScheduledTask hermes-delegate; Start-Sleep 2; Start-ScheduledTask hermes-delegate"
+    p = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], timeout=60)
+    if p.returncode != 0:
+        raise Error("Couldn't restart the helper task: " + p.stderr.strip()[-300:])
+
+
+# ------------------------------------------------------------------ savings, tasks, logs
+
+def usage(days: float | None = None) -> dict:
+    args = ["/app/.venv/bin/python", "/app/usage.py", "--json"] + (["--days", str(days)] if days else [])
+    return json.loads(dexec(*args, timeout=30))
+
+
+def logs(which: str, lines: int = 200) -> str:
+    lines = max(10, min(int(lines), 2000))
+    if which == "host":
+        path = DELEGATE_DIR / "logs" / "host.log"
+        if not path.exists():
+            return "(no host.log yet)"
+        return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
+    if which == "server":
+        return dexec("tail", "-n", str(lines), "/app/logs/server.log")
+    if which == "container":
+        p = run(["docker", "logs", "--tail", str(lines), CONTAINER], timeout=20)
+        return (p.stdout + p.stderr).strip()
+    raise Error("unknown log")
+
+
+def settings() -> dict:
+    """The knobs that live in files, for the 'What you can change' page."""
+    compose = (DELEGATE_DIR / "docker-compose.yml").read_text(encoding="utf-8", errors="replace")
+    grab = lambda key: (re.search(rf"{key}:\s*\"?([^\"\n]+)", compose) or [None, ""])[1].strip()
+    return {"toolsets": grab("DELEGATE_TOOLSETS"), "run_budget_s": grab("DELEGATE_RUN_BUDGET_S"),
+            "mem_limit": grab("mem_limit"), "cpus": grab("cpus"), "delegate_dir": str(DELEGATE_DIR)}
+
+
+# ------------------------------------------------------------------ direct chat with Hermes
+
+class ChatStore:
+    """Conversations started from the console, saved as JSON in data/chats (on Windows)."""
+
+    def __init__(self, folder: Path):
+        self.dir = folder
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+
+    def _path(self, chat_id: str) -> Path:
+        if not re.fullmatch(r"[a-z0-9]{10}", chat_id or ""):
+            raise Error("bad chat id")
+        return self.dir / f"{chat_id}.json"
+
+    def list(self) -> list[dict]:
+        chats = []
+        for f in self.dir.glob("*.json"):
+            try:
+                c = json.loads(f.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            chats.append({k: c.get(k) for k in ("id", "title", "created", "updated")})
+        return sorted(chats, key=lambda c: c.get("updated") or 0, reverse=True)
+
+    def get(self, chat_id: str) -> dict:
+        path = self._path(chat_id)
+        if not path.exists():
+            raise Error("no such chat")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def new(self, first_message: str) -> dict:
+        chat_id = os.urandom(5).hex()
+        title = " ".join(first_message.split())[:60]
+        chat = {"id": chat_id, "title": title, "created": time.time(), "updated": time.time(),
+                "hermes_session": "", "messages": []}
+        self.save(chat)
+        return chat
+
+    def save(self, chat: dict) -> None:
+        with self._lock:
+            path = self._path(chat["id"])
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(chat, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(path)
+
+    def delete(self, chat_id: str) -> None:
+        self._path(chat_id).unlink(missing_ok=True)
+
+
+class ChatRunner:
+    """One Hermes turn at a time, run in the container as the hermes user with the same tools Claude's
+    delegated tasks get. Events are yielded as dicts for the web page."""
+
+    def __init__(self, store: ChatStore):
+        self.store = store
+        self._busy = threading.Lock()
+        self._proc: subprocess.Popen | None = None
+        self._pid = ""
+        self._stopped = False
+
+    def command(self, resume: str) -> list[str]:
+        inner = ("echo \"PID $$\"; exec hermes chat --query-file - --oneshot --format stream-json "
+                 f"-t {CHAT_TOOLSETS}" + (" --resume \"$1\"" if resume else ""))
+        return ["docker", "exec", "-i", "-u", "hermes", "-w", WORKDIR, "-e", "HOME=/opt/data", CONTAINER,
+                "sh", "-c", inner, "sh", *([resume] if resume else [])]
+
+    def turn(self, chat_id: str | None, message: str):
+        if not self._busy.acquire(blocking=False):
+            raise Error("Hermes is still answering another message; wait or press Stop.")
+        try:
+            chat = self.store.get(chat_id) if chat_id else self.store.new(message)
+            yield {"type": "chat", "id": chat["id"], "title": chat["title"]}
+            chat["messages"].append({"role": "user", "text": message, "at": time.time()})
+            reply = {"role": "hermes", "text": "", "tools": [], "at": time.time()}
+            chat["messages"].append(reply)
+            self.store.save(chat)
+            yield from self._run(chat, reply, message)
+        finally:
+            self._proc, self._pid, self._stopped = None, "", False
+            self._busy.release()
+
+    def _run(self, chat: dict, reply: dict, message: str):
+        self._stopped = False
+        self._proc = subprocess.Popen(
+            self.command(chat.get("hermes_session", "")), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+        self._proc.stdin.write(message)
+        self._proc.stdin.close()
+        started = time.time()
+        for line in self._proc.stdout:
+            line = line.rstrip("\n")
+            if line.startswith("PID ") and not self._pid:
+                self._pid = line[4:].strip()
+                continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            kind = ev.get("type")
+            if kind == "text":
+                reply["text"] += ev.get("text", "")
+                yield {"type": "text", "text": ev.get("text", "")}
+            elif kind == "tool_use":
+                args = ev.get("input") or {}
+                detail = (args.get("query") or args.get("command") or args.get("code")
+                          or ", ".join(args.get("urls") or []) or args.get("path") or args.get("url") or "")
+                tool = {"name": ev.get("name", "?"), "detail": str(detail)[:400], "output": ""}
+                reply["tools"].append(tool)
+                yield {"type": "tool", "name": tool["name"], "detail": tool["detail"]}
+            elif kind == "tool_result":
+                out = str(ev.get("output") or "")
+                if reply["tools"]:
+                    reply["tools"][-1]["output"] = out[:1500]
+                yield {"type": "tool_result", "output": out[:1500]}
+            elif kind == "result":
+                if ev.get("session_id"):
+                    chat["hermes_session"] = ev["session_id"]
+                if not reply["text"].strip() and ev.get("text"):
+                    reply["text"] = ev["text"]
+                reply["tokens"] = ev.get("tokens") or {}
+                if ev.get("exit_code", 0) != 0 or ev.get("error"):
+                    reply["error"] = ev.get("error") or f"exit code {ev.get('exit_code')}"
+        err = self._proc.stderr.read()
+        self._proc.wait()
+        if self._stopped:
+            reply["error"] = "stopped"
+        elif not reply["text"].strip() and not reply.get("error"):
+            reply["error"] = "\n".join(l for l in err.splitlines() if "out of sync" not in l).strip()[-500:] \
+                or "Hermes ended without an answer"
+        reply["seconds"] = round(time.time() - started, 1)
+        chat["updated"] = time.time()
+        self.store.save(chat)
+        yield {"type": "done", "text": reply["text"], "error": reply.get("error", ""),
+               "tokens": reply.get("tokens", {}), "seconds": reply["seconds"]}
+
+    def stop(self) -> bool:
+        if self._proc is None:
+            return False
+        self._stopped = True
+        if self._pid.isdigit():
+            # Killing `docker exec` on Windows doesn't stop the process inside the container.
+            _quiet(dexec, "kill", "-TERM", self._pid)
+        self._proc.kill()
+        return True
