@@ -99,7 +99,25 @@ settings can't be edited after adding a connector: to change the token, remove a
 | Remove autostart | `Unregister-ScheduledTask hermes-delegate -Confirm:$false` |
 | Tests | `.\.venv\Scripts\python.exe -m pytest -q tests` (fake Hermes, no model) |
 
-Settings in `.env`: `DELEGATE_PORT` (8765), `HERMES_HOME`, `DELEGATE_RUN_BUDGET_S` (900, hard time limit per task).
+Settings in `.env`: `DELEGATE_PORT` (8765), `HERMES_HOME`, `DELEGATE_RUN_BUDGET_S` (900, hard time limit per task),
+`DELEGATE_MODEL` (qwen3.6-agent, the model kept loaded).
+
+### Keeping the model loaded
+
+By default Ollama unloads a model 5 minutes after its last request, so a cold task first spends
+~20 s loading ~18–22 GB into RAM/VRAM. The server pins `qwen3.6-agent` instead (keep_alive forever),
+checking once a minute, so tasks start immediately. Switch it by hand:
+
+```powershell
+.\warm.ps1 off      # unload now and stop pinning (frees the RAM); tasks still work, loading on demand
+.\warm.ps1 on       # pin again (loaded within a minute)
+.\warm.ps1 status   # setting + what Ollama has loaded
+```
+
+The setting is kept in `data\warm.json` and survives restarts. If another model is loaded
+(e.g. you're using the local-llm lab), keep-warm waits instead of evicting it; Qwen comes back once
+that model unloads. With 64K context the model runs about 82% on CPU (system RAM) and 18% on the
+GPU, which is why it shows up as RAM use rather than only VRAM.
 
 Don't run the local-llm lab or an interactive Hermes session while tasks are coming in: they share
 Ollama, which would swap models in and out of memory and make everything slow.

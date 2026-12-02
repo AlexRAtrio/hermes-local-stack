@@ -22,6 +22,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
 from jobs import Job, JobRunner
+from warm import KeepWarm
 
 ROOT = Path(__file__).resolve().parent
 (ROOT / "logs").mkdir(exist_ok=True)
@@ -44,6 +45,7 @@ PORT = int(os.environ.get("DELEGATE_PORT", "8765"))
 HERMES_HOME = os.environ.get("HERMES_HOME", r"C:\src\hermes-agent")
 HERMES_BIN = os.environ.get("HERMES_BIN", str(Path(HERMES_HOME) / "bin" / "hermes.exe"))
 RUN_BUDGET = int(os.environ.get("DELEGATE_RUN_BUDGET_S", "900"))
+MODEL = os.environ.get("DELEGATE_MODEL", "qwen3.6-agent")   # Hermes's model.default; kept loaded by warm.py
 MAX_WAIT = 55   # seconds one tool call may block; longer waits risk the client's tool timeout
 
 (ROOT / "logs").mkdir(exist_ok=True)
@@ -193,5 +195,6 @@ if __name__ == "__main__":
     if len(TOKEN) < 32:
         sys.exit("DELEGATE_TOKEN in .env is missing or shorter than 32 characters. Run new-token.ps1.")
     keep_awake_while_plugged_in()
+    KeepWarm(ROOT / "data" / "warm.json", MODEL).start()
     log.info("hermes-delegate on http://127.0.0.1:%s/mcp (hermes: %s)", PORT, HERMES_BIN)
     uvicorn.run(build_app(), host="127.0.0.1", port=PORT, log_level="warning")

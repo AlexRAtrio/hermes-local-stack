@@ -79,6 +79,20 @@ def test_restart_marks_unfinished_jobs_failed(runner, tmp_path):
     assert "restarted" in restarted.get(job.id).error
 
 
+def test_keep_warm_decisions(tmp_path):
+    from warm import KeepWarm, decide
+
+    assert decide(True, "qwen3.6-agent", []) == "pin"                         # nothing loaded: load it
+    assert decide(True, "qwen3.6-agent", ["qwen3.6-agent:latest"]) == "pin"   # loaded: keep it pinned
+    assert decide(True, "qwen3.6-agent", ["devstral-small-2:latest"]) == "wait"  # lab in use: don't evict
+    assert decide(False, "qwen3.6-agent", []) == "skip"                       # switched off
+    flag = tmp_path / "warm.json"
+    kw = KeepWarm(flag, "qwen3.6-agent")
+    assert kw.enabled()                       # default on when no flag file
+    flag.write_text('{"enabled": false}')
+    assert not kw.enabled()
+
+
 def test_bearer_auth_blocks_missing_and_wrong_tokens(monkeypatch):
     monkeypatch.setenv("DELEGATE_TOKEN", "x" * 40)
     import server
