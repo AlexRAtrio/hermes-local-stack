@@ -5,7 +5,7 @@ directly**, without Claude in between. Part of [local-ai-stack](https://github.c
 
 | tab | what it does |
 |---|---|
-| **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load / unload the model (same as the green/gray desktop icon). Last delegated tasks. |
+| **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load / unload the model. Last delegated tasks. |
 | **Chat** | Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Streams text and tool calls, keeps conversations (each one resumes its Hermes session), Stop button. |
 | **Model** | The Ollama models already downloaded, and a one-click switch of the model behind Hermes (see below). |
 | **Savings** | Claude tokens saved by delegating, with the per-task table (from `usage.py --json` in hermes-delegate). |
@@ -14,8 +14,10 @@ directly**, without Claude in between. Part of [local-ai-stack](https://github.c
 
 ## Start it
 
-Start menu → **Hermes Console** (created by `.\make-shortcut.ps1`; pin it to the taskbar if you like).
-It starts the server in the background if it isn't running, then opens http://127.0.0.1:8770/.
+**Hermes Console** on the desktop or in the Start menu (both created by `.\make-shortcut.ps1`, which also
+removes the old "Hermes model" load/unload shortcut). It starts the server in the background if it isn't
+running, then opens http://127.0.0.1:8770/. The desktop icon shows the model's state, updated every 10 s by
+hermes-delegate's Windows helper: green H = loaded in RAM, gray H = not.
 The server keeps running until you sign out; it uses next to nothing while idle.
 
 ```powershell

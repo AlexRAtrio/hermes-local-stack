@@ -1,41 +1,46 @@
-# Adds "Hermes Console" to the Start menu (search "Hermes Console" or pin it to the taskbar).
-# Clicking it starts the console in the background if it isn't running and opens it in your browser.
-# No desktop icon: the desktop keeps only the green/gray "Hermes model" toggle.
+# Creates the "Hermes Console" shortcuts: on the desktop and in the Start menu.
+# Clicking one starts the console in the background if it isn't running and opens it in your browser.
+# The desktop icon shows the model's state, kept up to date by hermes-delegate's Windows helper:
+# green H = model loaded in RAM, gray H = not loaded. Load / unload it in the console's Overview tab.
+# Also removes the old "Hermes model" load/unload desktop shortcut, which the console replaces.
 $root = $PSScriptRoot
+$delegate = if ($env:HERMES_DELEGATE_DIR) { $env:HERMES_DELEGATE_DIR } else { 'C:\src\hermes-delegate' }
+$assets = Join-Path $delegate 'assets'
+if (-not (Test-Path (Join-Path $assets 'model-on.ico'))) { throw "Icons not found in $assets (hermes-delegate folder)" }
+
 $pythonw = (Get-Command pythonw.exe -ErrorAction SilentlyContinue).Source
 if (-not $pythonw -or $pythonw -like '*WindowsApps*') {
     $pythonw = Join-Path (Split-Path (Get-Command python.exe).Source) 'pythonw.exe'
 }
 if (-not (Test-Path $pythonw)) { throw "pythonw.exe not found; install Python 3.11+ from python.org" }
 
-# Icon: purple circle with an H (256x256 PNG inside a .ico)
-Add-Type -AssemblyName System.Drawing
-$ico = Join-Path $root 'static\console.ico'
-$bmp = New-Object System.Drawing.Bitmap 256, 256
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'AntiAliasGridFit'
-$g.FillEllipse((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(109, 40, 217))), 8, 8, 240, 240)
-$font = New-Object System.Drawing.Font('Segoe UI', 120, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
-$fmt = New-Object System.Drawing.StringFormat; $fmt.Alignment = 'Center'; $fmt.LineAlignment = 'Center'
-$g.DrawString('H', $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 0, 4, 256, 256), $fmt)
-$g.Dispose()
-$ms = New-Object System.IO.MemoryStream
-$bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
-$png = $ms.ToArray()
-$out = New-Object System.IO.MemoryStream
-$w = New-Object System.IO.BinaryWriter $out
-$w.Write([UInt16]0); $w.Write([UInt16]1); $w.Write([UInt16]1)
-$w.Write([Byte]0); $w.Write([Byte]0); $w.Write([Byte]0); $w.Write([Byte]0)
-$w.Write([UInt16]1); $w.Write([UInt16]32); $w.Write([UInt32]$png.Length); $w.Write([UInt32]22)
-$w.Write($png); $w.Flush()
-[System.IO.File]::WriteAllBytes($ico, $out.ToArray())
+# Current state, so the icon is right from the start (the helper keeps it right afterwards).
+$model = 'qwen3.6-agent'
+$envFile = Join-Path $delegate '.env'
+if (Test-Path $envFile) {
+    $line = Get-Content $envFile | Where-Object { $_ -like 'DELEGATE_MODEL=*' } | Select-Object -First 1
+    if ($line) { $model = ($line -split '=', 2)[1].Trim() }
+}
+$loaded = $false
+try {
+    $names = (Invoke-RestMethod http://127.0.0.1:11434/api/ps -TimeoutSec 5).models.name
+    $full = if ($model -like '*:*') { $model } else { "${model}:latest" }
+    $loaded = [bool]($names | Where-Object { $_ -eq $full })
+} catch {}
+$icon = Join-Path $assets $(if ($loaded) { 'model-on.ico' } else { 'model-off.ico' })
 
-$lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Hermes Console.lnk'
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-$s.TargetPath = $pythonw
-$s.Arguments = "`"$(Join-Path $root 'console.py')`" --open"
-$s.WorkingDirectory = $root
-$s.Description = 'Hermes Console: status, model, token savings, chat with Hermes'
-$s.IconLocation = "$ico,0"
-$s.Save()
-Write-Host "Created $lnk"
+$shell = New-Object -ComObject WScript.Shell
+foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+    $lnk = Join-Path $folder 'Hermes Console.lnk'
+    $s = $shell.CreateShortcut($lnk)
+    $s.TargetPath = $pythonw
+    $s.Arguments = "`"$(Join-Path $root 'console.py')`" --open"
+    $s.WorkingDirectory = $root
+    $s.Description = 'Hermes Console: status, load / unload and switch the model, token savings, chat with Hermes'
+    $s.IconLocation = "$icon,0"
+    $s.Save()
+    Write-Host "Created $lnk"
+}
+
+$old = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Hermes model.lnk'
+if (Test-Path $old) { Remove-Item $old; Write-Host "Removed the old load/unload shortcut ($old)" }

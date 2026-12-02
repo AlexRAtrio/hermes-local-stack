@@ -27,7 +27,7 @@
   <div class="grid" id="status-cards"><div class="card muted">Checking…</div></div>
   <div class="card">
     <h2>Model in memory</h2>
-    <p class="muted">Same as the <b>Hermes model</b> desktop icon. Loaded, it answers right away and stays
+    <p class="muted">The <b>Hermes Console</b> desktop icon shows this too: green H = loaded, gray H = not. Loaded, it answers right away and stays
       in RAM (~22 GB) until you unload it. Unloaded, tasks still work: the model loads on demand (~20 s)
       and leaves 5 minutes later.</p>
     <div class="row">
@@ -77,7 +77,7 @@
   <div class="card">
     <h2>Which model is behind Hermes</h2>
     <p class="muted">Switching changes it everywhere at once: Claude's delegated tasks, chat here,
-      <code>hermes</code> in a terminal, keep-warm and the desktop icon. Only models already downloaded in
+      <code>hermes</code> in a terminal, keep-warm and the desktop icon colour. Only models already downloaded in
       Ollama are listed: to try another, <code>ollama pull &lt;name&gt;</code> in a terminal, then reload this page.
       Hermes needs tool calling and a 64K context; if a model is set up with less, the console creates a
       64K variant of it (same files, no extra disk).</p>
@@ -137,7 +137,8 @@
         Ask it to show the commands it ran and their real output.</td></tr>
       <tr><th>Move files</th><td>In: <code>docker cp C:\path\file.txt hermes-box:/opt/data/workspace/</code><br>
         Out: <code>docker cp hermes-box:/opt/data/workspace/result.csv C:\src\hermes-work\</code></td></tr>
-      <tr><th>Load / unload the model</th><td><b>Overview</b> tab, the green/gray desktop icon, or
+      <tr><th>Open this console</th><td><b>Hermes Console</b> on the desktop (green H = model loaded, gray = not) or in the Start menu.</td></tr>
+      <tr><th>Load / unload the model</th><td><b>Overview</b> tab, or
         <code>.\warm.ps1 on|off|status</code> in the hermes-delegate folder.</td></tr>
       <tr><th>Cheat sheet</th><td><code>C:\src\hermes-work\hermes-cheatsheet.pdf</code></td></tr>
     </table>
@@ -146,7 +147,7 @@
     <h2>What you can change</h2>
     <table class="kv" id="change-table">
       <tr><th>The model</th><td><b>Model</b> tab.</td></tr>
-      <tr><th>Keep loaded or not</th><td><b>Overview</b> tab or the desktop icon. Setting survives restarts.</td></tr>
+      <tr><th>Keep loaded or not</th><td><b>Overview</b> tab. Setting survives restarts.</td></tr>
       <tr><th>Tools Claude's tasks get</th><td><code>DELEGATE_TOOLSETS</code> in <code>docker-compose.yml</code>
         (now: <code id="set-toolsets">…</code>), then <code>docker compose up -d --build</code>. Removing
         <code>terminal</code> turns off code running; the connector's instructions adjust by themselves.</td></tr>
@@ -178,7 +179,7 @@
                 │ only door to the laptop: host.docker.internal:11435
                 ▼
   Windows helper (Task Scheduler): ollama-guard ─▶ Ollama 127.0.0.1:11434 (GPU)
-                                   keep-warm, keep-awake, desktop icon</pre>
+                                   keep-warm, keep-awake, desktop icon colour</pre>
     <p class="muted">Hermes can use the internet and anything inside its container (its config, memories,
       the Tavily key), but not your files, browser sessions, home network or the rest of Ollama's API.
       Its answers come from untrusted web pages: check anything important.</p>

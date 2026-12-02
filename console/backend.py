@@ -89,7 +89,7 @@ def set_env_value(key: str, value: str) -> None:
 
 
 def delegate_model() -> str:
-    """The model the Windows helper keeps warm and shows on the desktop icon."""
+    """The model the Windows helper keeps warm and whose state the desktop icon shows."""
     return read_env().get("DELEGATE_MODEL", "qwen3.6-agent")
 
 
@@ -169,7 +169,7 @@ def _write_warm(enabled: bool) -> None:
 
 
 def load_model() -> str:
-    """Same as clicking the desktop icon while gray: keep the model loaded from now on, and load it."""
+    """Keep the model loaded from now on (keep-warm on), and load it now."""
     _write_warm(True)
     model = delegate_model()
     threading.Thread(target=lambda: _quiet(ollama, "/api/generate", {"model": model, "keep_alive": -1}, 600),
