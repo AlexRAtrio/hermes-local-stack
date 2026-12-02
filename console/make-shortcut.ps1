@@ -44,3 +44,10 @@ foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::Ge
 
 $old = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Hermes model.lnk'
 if (Test-Path $old) { Remove-Item $old; Write-Host "Removed the old load/unload shortcut ($old)" }
+
+# Tell Explorer about the changes, or the desktop may keep showing stale icons until it's refreshed (F5).
+Add-Type -Namespace HermesConsole -Name Shell -MemberDefinition `
+    '[DllImport("shell32.dll", CharSet=CharSet.Unicode)] public static extern void SHChangeNotify(int e, uint f, string a, IntPtr b);'
+[HermesConsole.Shell]::SHChangeNotify(0x4, 0x5, $old, [IntPtr]::Zero)                                      # SHCNE_DELETE
+[HermesConsole.Shell]::SHChangeNotify(0x1000, 0x5, [Environment]::GetFolderPath('Desktop'), [IntPtr]::Zero) # SHCNE_UPDATEDIR
+[HermesConsole.Shell]::SHChangeNotify(0x08000000, 0, $null, [IntPtr]::Zero)                                # SHCNE_ASSOCCHANGED
