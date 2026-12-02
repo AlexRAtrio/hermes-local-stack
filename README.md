@@ -8,7 +8,7 @@ This repo is the index; the code lives in the repos below, all tagged with the t
 | repo | what it is | folder on the laptop |
 |---|---|---|
 | [local-llm-lab](https://github.com/AlexRAtrio/local-llm-lab) | Playground for Ollama models: streaming chat, one-shot prompts, side-by-side comparisons, model aliases | `C:\src\local-llm` |
-| [hermes-delegate](https://github.com/AlexRAtrio/hermes-delegate) | Hermes Agent in an isolated Docker container (hermes-box), plus the MCP connector that lets Claude hand it research and small code tasks; Windows helper (Ollama guard, keep-warm, desktop icon); token-savings report; cheat sheet | `C:\src\hermes-delegate` |
+| [hermes-delegate](https://github.com/AlexRAtrio/hermes-delegate) | Hermes Agent in an isolated Docker container (hermes-box), plus the MCP connector that lets Claude hand it research and small code tasks; Windows helper (Ollama guard, keep-warm, desktop icon colour); token-savings report; cheat sheet | `C:\src\hermes-delegate` |
 | [hermes-console](https://github.com/AlexRAtrio/hermes-console) | Local web app: status, load/unload and switch the model, token savings, guide, logs, and direct chat with Hermes | `C:\src\hermes-console` |
 
 ```
@@ -27,8 +27,8 @@ This repo is the index; the code lives in the repos below, all tagged with the t
 
 | | |
 |---|---|
-| Everything in one place | Start menu → **Hermes Console** |
-| Load / unload the model | **Hermes model** desktop icon (green = loaded, gray = not) |
+| Everything in one place | **Hermes Console** desktop icon (green H = model loaded, gray = not) |
+| Load / unload the model | Console → Overview |
 | Hermes from Claude | Ask Claude to "use Hermes" for web research or a small code job |
 | Hermes in a terminal | `hermes` |
 | Try models | `cd C:\src\local-llm; .\.venv\Scripts\python.exe chat.py` (don't run while Hermes is busy: they share Ollama) |
