@@ -74,7 +74,7 @@ python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.
 Start-ScheduledTask hermes-delegate
 docker compose up -d --build    # hermes-box (Docker Desktop: "Start when you sign in" on)
 .\push-token.ps1                # token into the container
-.\make-shortcut.ps1             # desktop shortcuts
+.\make-shortcut.ps1             # "Hermes model" desktop shortcut
 ```
 
 `%USERPROFILE%\.wslconfig` caps the Docker VM at 5 GB (`memory=5GB`), so it can't squeeze the ~22 GB model.
@@ -99,7 +99,7 @@ Request-header auth is a beta for some organizations; auth settings can't be edi
 
 | | |
 |---|---|
-| Interactive Hermes | `hermes` in any terminal, the **Hermes (sandbox)** desktop shortcut, or `docker exec -it hermes-box hermes` |
+| Interactive Hermes | `hermes` in any terminal (same as `docker exec -it -w /opt/data/workspace hermes-box hermes`) |
 | Load / unload the model | **Hermes model** desktop shortcut, or `.\warm.ps1 on|off|status` |
 | Tokens saved | `.\usage.ps1 [--days 7]` (method: top of [usage.py](usage.py)) |
 | Test a task | `.\.venv\Scripts\python.exe check.py --task "..."` |

@@ -83,8 +83,7 @@ s = [
               "C:\\src\\hermes-delegate\\README.md.", sub),
 
     Paragraph("1. Start", h2),
-    Paragraph("Docker Desktop must be running (it starts when you sign in). Then either double-click the "
-              "<b>Hermes (sandbox)</b> desktop icon, or in any PowerShell window:", body),
+    Paragraph("Docker Desktop must be running (it starts when you sign in). Then in any PowerShell window:", body),
     code(r"""
 hermes            # interactive session, working folder /opt/data/workspace in the container
 hermes status     # check: model = qwen3.6-agent, base URL host.docker.internal:11435
