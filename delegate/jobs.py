@@ -45,6 +45,10 @@ class Job:
     error: str = ""
     tools_used: list[str] = field(default_factory=list)
     hermes_session: str = ""
+    # Token accounting (see usage.py): what Hermes read and wrote, and what Claude received.
+    hermes_tokens: dict = field(default_factory=dict)   # Hermes's own counts: input/output/total (all steps)
+    research_chars: int = 0     # search results + page text Hermes read (each tool output capped at 5000 chars)
+    claude_chars: int = 0       # task text Claude wrote + every reply the MCP tools sent back to Claude
 
     def elapsed(self) -> float:
         start = self.started or self.created
@@ -101,6 +105,10 @@ class JobRunner:
         self._save(job)
         return job
 
+    def count_claude_chars(self, job: Job, chars: int) -> None:
+        job.claude_chars += chars
+        self._save(job)
+
     def recent(self, limit: int = 10) -> list[Job]:
         return sorted(self.jobs.values(), key=lambda j: j.created, reverse=True)[:limit]
 
@@ -122,7 +130,9 @@ class JobRunner:
                 job.status = "done" if job.result and not job.error else "failed"
             job.finished = job.finished or time.time()
             self._save(job)
-            log.info("job %s %s in %ss (tools: %s)", job.id, job.status, job.elapsed(), ", ".join(job.tools_used))
+            log.info("job %s %s in %ss, %d tool calls, hermes tokens in/out %s/%s, research %d chars",
+                     job.id, job.status, job.elapsed(), len(job.tools_used), job.hermes_tokens.get("input", "?"),
+                     job.hermes_tokens.get("output", "?"), job.research_chars)
 
     def _hermes_command(self, prompt_file: Path) -> list[str]:
         return [self.hermes_bin, "chat", "--query-file", str(prompt_file), "--oneshot",
@@ -172,8 +182,11 @@ class JobRunner:
             detail = args.get("query") or ", ".join(args.get("urls") or []) or ""
             job.tools_used.append(f"{ev.get('name')}({detail[:120]})")
             self._save(job)
+        elif ev.get("type") == "tool_result":
+            job.research_chars += len(ev.get("output") or "")
         elif ev.get("type") == "result":
             job.hermes_session = ev.get("session_id", "")
+            job.hermes_tokens = ev.get("tokens") or {}
             text = (ev.get("text") or "").strip()
             if ev.get("exit_code", 0) == 0 and text:
                 job.result = text

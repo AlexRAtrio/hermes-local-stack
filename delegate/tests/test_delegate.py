@@ -19,8 +19,10 @@ if "FAIL" in prompt:
     print(json.dumps({"type": "result", "exit_code": 1, "text": "something broke"})); sys.exit(1)
 print(json.dumps({"type": "system", "subtype": "init"}))
 print(json.dumps({"type": "tool_use", "name": "web_search", "input": {"query": "ollama version"}}))
+print(json.dumps({"type": "tool_result", "name": "web_search", "output": "x" * 1200}))
 time.sleep(float("SLOW" in prompt) * 30)
-print(json.dumps({"type": "result", "session_id": "s1", "exit_code": 0, "text": "Answer: 42"}))
+print(json.dumps({"type": "result", "session_id": "s1", "exit_code": 0, "text": "Answer: 42",
+                  "tokens": {"input": 9000, "output": 300, "total": 9300}}))
 '''
 
 
@@ -45,6 +47,9 @@ def test_job_runs_and_records_tools(runner):
     assert job.status == "done"
     assert job.result == "Answer: 42"
     assert job.tools_used == ["web_search(ollama version)"]
+    assert job.research_chars == 1200 and job.hermes_tokens["input"] == 9000
+    runner.count_claude_chars(job, 500)
+    assert json.loads((runner.dir / f"{job.id}.json").read_text(encoding="utf-8"))["claude_chars"] == 500
     assert "TASK:\nfind the answer" in (runner.dir / f"{job.id}.prompt.txt").read_text(encoding="utf-8")
 
 

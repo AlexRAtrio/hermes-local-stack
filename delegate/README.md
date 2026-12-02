@@ -98,6 +98,7 @@ settings can't be edited after adding a connector: to change the token, remove a
 | Test locally | `.\.venv\Scripts\python.exe check.py --task "..."` |
 | Remove autostart | `Unregister-ScheduledTask hermes-delegate -Confirm:$false` |
 | Tests | `.\.venv\Scripts\python.exe -m pytest -q tests` (fake Hermes, no model) |
+| Tokens saved | `.\.venv\Scripts\python.exe usage.py [--days 7]` (how the estimate works: top of [usage.py](usage.py)) |
 
 Settings in `.env`: `DELEGATE_PORT` (8765), `HERMES_HOME`, `DELEGATE_RUN_BUDGET_S` (900, hard time limit per task),
 `DELEGATE_MODEL` (qwen3.6-agent, the model kept loaded).

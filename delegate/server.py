@@ -88,6 +88,12 @@ def _view(job: Job, max_chars: int) -> dict:
     return out
 
 
+def _counted(job: Job, out: dict, extra_chars: int = 0) -> dict:
+    """Record how much text this exchange cost Claude (for usage.py), then return the reply."""
+    runner.count_claude_chars(job, len(json.dumps(out, ensure_ascii=False)) + extra_chars)
+    return out
+
+
 async def _wait(job: Job, wait_seconds: int) -> None:
     deadline = time.monotonic() + max(0, min(wait_seconds, MAX_WAIT))
     while job.status in ("queued", "running") and time.monotonic() < deadline:
@@ -103,7 +109,7 @@ async def delegate_task(task: str, wait_seconds: int = 50, max_chars: int = 8000
         return {"error": "task is empty"}
     job = runner.submit(task.strip())
     await _wait(job, wait_seconds)
-    return _view(job, max_chars)
+    return _counted(job, _view(job, max_chars), extra_chars=len(task))
 
 
 @mcp.tool(description="Wait up to wait_seconds (max 55) for a delegated task and return its status or result.")
@@ -112,7 +118,7 @@ async def get_task_result(task_id: str, wait_seconds: int = 50, max_chars: int =
     if job is None:
         return {"error": f"no task with id {task_id}"}
     await _wait(job, wait_seconds)
-    return _view(job, max_chars)
+    return _counted(job, _view(job, max_chars))
 
 
 @mcp.tool(description="List the most recent delegated tasks with their status (no results).")
