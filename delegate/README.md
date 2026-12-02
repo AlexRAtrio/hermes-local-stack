@@ -5,6 +5,10 @@ An MCP server that lets Claude (on your phone, another computer, claude.ai) hand
 running on this laptop with a local model (Qwen 3.6 35B-A3B on Ollama). The goal is to save Claude
 usage: Claude spends tokens on a short brief and the final answer instead of on every search and page read.
 
+Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack). For a status page, model switching,
+the savings report and a direct chat with Hermes, use [hermes-console](https://github.com/AlexRAtrio/hermes-console)
+(Start menu → Hermes Console).
+
 Hermes runs inside an isolated Docker container (**hermes-box**), so it can have a terminal, files,
 code execution and a browser without access to your files, accounts or home network.
 
@@ -111,7 +115,9 @@ Request-header auth is a beta for some organizations; auth settings can't be edi
 | Remove | `docker compose down` (add `-v` to also delete Hermes's data and task history); `Unregister-ScheduledTask hermes-delegate` |
 
 Settings: toolsets and time limit in [docker-compose.yml](docker-compose.yml) (`DELEGATE_TOOLSETS`,
-`DELEGATE_RUN_BUDGET_S`); `DELEGATE_MODEL` in `.env` (the model keep-warm pins).
+`DELEGATE_RUN_BUDGET_S`); `DELEGATE_MODEL` in `.env` (the model keep-warm pins). To change the model, use
+hermes-console's Model tab: it updates Hermes's config, `DELEGATE_MODEL` and the helper together, and the
+connector instructions name whatever `model.default` is (read at server start).
 
 ### Keeping the model loaded
 

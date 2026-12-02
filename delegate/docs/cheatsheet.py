@@ -196,8 +196,10 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
     Paragraph("Only download videos you have the right to save; many sites' terms forbid it.", small),
 
     PageBreak(),
-    Paragraph("7. Model, delegation from Claude, upkeep", h2),
+    Paragraph("7. Console, model, delegation from Claude, upkeep", h2),
     table([
+        ("Hermes Console", "Start menu → <b>Hermes Console</b>: status, load / unload, switch the model behind Hermes, "
+                           "token savings, logs, and a chat with Hermes that bypasses Claude."),
         ("Hermes model icon", "Shows the live state (green = model loaded in RAM, gray = not); click to load / unload it. "
                               f"Same as {mono('.\\warm.ps1 on|off|status')}."),
         ("Claude delegation", "The claude.ai connector sends research and small code tasks to Hermes in this container. "
@@ -213,11 +215,12 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
         ("hermes-box:/opt/data", "Hermes's home (volume hermes-data): config, .env with the Tavily key, "
                                  "sessions, memories, logs; working folder in workspace/."),
         ("hermes-delegate\\", "Container, MCP server, scripts, README (git repo)."),
+        ("hermes-console\\", "The console app (git repo). GitHub index of all repos: AlexRAtrio/local-ai-stack."),
         ("hermes-work\\", "Your Windows-side folder for files going in and out."),
         ("hermes-agent\\", "Old unisolated install: archive only, not on PATH. Don't run it."),
     ], [46 * mm, W - 46 * mm]),
     note(f"<b>Models:</b> Hermes uses {mono('qwen3.6-agent')} (the {mono('qwen3.6:35b-a3b')} weights with "
-         "a 64K context). Never pick \"Local models\" in " + mono("hermes model") + " (duplicate downloads), "
+         "a 64K context); switch it in the console's Model tab. Never pick \"Local models\" in " + mono("hermes model") + " (duplicate downloads), "
          "and don't run the local-llm lab at the same time (Ollama would swap the 22 GB model)."),
 ]
 
