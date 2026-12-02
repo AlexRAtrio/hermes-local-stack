@@ -54,9 +54,10 @@ container as the `hermes` user. Two details:
   and runs Hermes through a ten-line wrapper (`REASONING_PATCH` in [backend.py](backend.py)) that forwards the
   gateway's `reasoning.delta` events. Hermes itself is unchanged; if an update renames what the wrapper hooks,
   chat still works, just without thinking.
-- **No approvals in one-shot mode.** With nobody to approve, Hermes refuses commands it rates as dangerous
-  (`python3 -c ...`, `execute_code`) and works around them, e.g. by writing a script file and running it.
-  In **Open in terminal** it asks you instead.
+- **No approval prompts in one-shot mode.** Nobody is there to answer them, so hermes-delegate's container sets
+  `approvals.single_query_mode: approve`: commands Hermes rates as risky (`python3 -c ...`, `execute_code`)
+  just run, inside the sandbox. Switch with `HERMES_ONESHOT_APPROVALS` in hermes-delegate's
+  `docker-compose.yml` (`deny` = refuse them). **Open in terminal** still asks you.
 
 ## Security
 

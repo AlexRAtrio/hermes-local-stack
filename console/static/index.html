@@ -48,7 +48,7 @@
   <div class="chat-layout">
     <aside class="chat-list">
       <button id="btn-new-chat" class="primary wide">New chat</button>
-      <button id="btn-terminal" class="wide" title="Hermes's own interactive session in a terminal window: live thinking and tool output, slash commands, and it asks you before risky commands instead of refusing them">Open in terminal</button>
+      <button id="btn-terminal" class="wide" title="Hermes's own interactive session in a terminal window: live thinking and tool output, slash commands, and it asks you before risky commands">Open in terminal</button>
       <p class="muted small">Opens Hermes's own terminal session; with a chat selected, it continues that chat.</p>
       <div id="chats"></div>
     </aside>
@@ -132,8 +132,8 @@
         <b>hermes-delegate</b> connector and gets back only the answer, which saves its usage. Claude also
         delegates on its own when a task fits (see <b>Savings</b>).</td></tr>
       <tr><th>Chat here</th><td>The <b>Chat</b> tab: talk to Hermes with no Claude involved, seeing its thinking and
-        tool calls as they happen. <b>Open in terminal</b> there opens Hermes's own interactive session (it asks you
-        before risky commands, which the Chat tab refuses), continuing the selected chat.</td></tr>
+        tool calls as they happen. <b>Open in terminal</b> there opens Hermes's own interactive session (slash commands,
+        and it asks before risky commands, which the Chat tab runs without asking), continuing the selected chat.</td></tr>
       <tr><th>In a terminal</th><td><code>hermes</code> opens Hermes's own interactive session inside the
         container (slash commands, <code>/new</code>, <code>/compress</code>, <code>/help</code>).</td></tr>
       <tr><th>Run code</th><td>Ask in plain words. Hermes has Python with <code>pip install</code>, Node with
@@ -155,6 +155,9 @@
       <tr><th>Tools Claude's tasks get</th><td><code>DELEGATE_TOOLSETS</code> in <code>docker-compose.yml</code>
         (now: <code id="set-toolsets">…</code>), then <code>docker compose up -d --build</code>. Removing
         <code>terminal</code> turns off code running; the connector's instructions adjust by themselves.</td></tr>
+      <tr><th>Risky commands in one-shot runs</th><td><code>HERMES_ONESHOT_APPROVALS</code>, same file: <code>approve</code>
+        (now) lets Claude's tasks and the Chat tab run commands like <code>python3 -c</code> or <code>execute_code</code>
+        inside the sandbox; <code>deny</code> makes Hermes refuse them and work around it. Then rebuild.</td></tr>
       <tr><th>Time limit per task</th><td><code>DELEGATE_RUN_BUDGET_S</code> (now: <span id="set-budget">…</span> s),
         same file, same rebuild.</td></tr>
       <tr><th>Container resources</th><td><code>mem_limit</code> (<span id="set-mem">…</span>), <code>cpus</code>
