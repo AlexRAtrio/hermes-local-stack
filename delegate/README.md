@@ -13,7 +13,7 @@ Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
                                                               |
   Docker container hermes-box ---------------------------------+------------------------------
   | delegate server (root, only setuid/setgid/kill capabilities; holds the token)             |
-  |   runs each task as:  hermes chat --oneshot -t web,terminal,file,browser,todo            |
+  |   runs each task as:  hermes chat --oneshot -t web,terminal,file,browser,code_execution,todo            |
   |   as user "hermes" (no capabilities), home = Docker volume hermes-data                   |
   | egress firewall: internet yes; home network, Tailscale devices, other laptop ports no    |
   -------------------------------------------------------------------------------------------

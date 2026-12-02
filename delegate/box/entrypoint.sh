@@ -13,6 +13,9 @@ export PATH="/command:/package/admin/s6/command:$PATH"
 install -d -m 0700 /app/data
 install -d -m 0711 "$DELEGATE_PROMPT_DIR"           # Hermes can read a prompt it is given, not list them
 install -d -m 0755 -o hermes -g hermes "$DELEGATE_WORKDIR"
+if [ ! -x /opt/data/.venvs/work/bin/python ]; then   # Python with pip for the code Hermes writes
+    s6-setuidgid hermes /usr/local/bin/python3 -m venv /opt/data/.venvs/work
+fi
 
 if [ ! -s "$DELEGATE_TOKEN_FILE" ]; then
     echo "[delegate] no token yet: run push-token.ps1 on Windows; waiting..."

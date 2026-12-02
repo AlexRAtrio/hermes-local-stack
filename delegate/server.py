@@ -68,11 +68,14 @@ logging.basicConfig(
 log = logging.getLogger("delegate")
 
 _ABILITIES = (
-    "web search, page reading, a headless browser, and a Linux terminal with Python where it can write and run "
-    "code (an isolated sandbox: none of the user's files, accounts or connectors)" if SANDBOXED else
+    "web search, page reading, a headless browser, and a Linux terminal where it can write and run code (Python "
+    "with pip, Node with npm; no GPU). It runs in an isolated, disposable sandbox: none of the user's files, "
+    "accounts or connectors, and files it creates stay there, so it returns everything as text" if SANDBOXED else
     "web search and page reading only: no files, no terminal, no access to the user's accounts or connectors")
-_EXTRA_USES = (", and small self-contained scripting jobs (fetch data and compute or tabulate it, test a snippet,"
-               " convert a file it downloads)" if SANDBOXED else "")
+_EXTRA_USES = (". Also small self-contained code jobs: fetch data and compute, aggregate or tabulate it; run a "
+               "snippet to check its real output or behaviour of a library version; parse or convert a file it "
+               "downloads; quick experiments that need a real interpreter. Ask it to show the commands it ran and "
+               "their output" if SANDBOXED else "")
 INSTRUCTIONS = f"""\
 Hermes is a slower, cheaper research agent running on the user's laptop (a local ~35B model, Qwen 3.6)
 with {_ABILITIES}.
@@ -122,9 +125,10 @@ async def _wait(job: Job, wait_seconds: int) -> None:
 
 
 @mcp.tool(description=(
-    "Hand a self-contained web-research task to Hermes, the user's local research agent (see server instructions "
-    "for when to use it). Returns the result if it finishes within wait_seconds, otherwise a task_id to pass to "
-    "get_task_result."))
+    "Hand a self-contained task to Hermes, the user's local research agent: web research" +
+    (", or a small job it solves by writing and running code in its sandbox" if SANDBOXED else "") +
+    " (see server instructions for when to use it). Returns the result if it finishes within wait_seconds, "
+    "otherwise a task_id to pass to get_task_result."))
 async def delegate_task(task: str, wait_seconds: int = 50, max_chars: int = 8000) -> dict:
     if not task.strip():
         return {"error": "task is empty"}

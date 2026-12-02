@@ -27,6 +27,9 @@ ENV DELEGATE_HOST=0.0.0.0 \
     HERMES_BIN=/opt/hermes/.venv/bin/hermes \
     HERMES_RUN_AS="setpriv --reuid=hermes --regid=hermes --init-groups -- env --chdir=/opt/data/workspace" \
     OLLAMA_URL=http://host.docker.internal:11435
+# Hermes's own python3 is a sealed venv without pip. A "work" venv (created at start in Hermes's
+# home, so packages it installs persist) comes first, so python3 / pip just work for its code.
+ENV PATH="/opt/data/.venvs/work/bin:${PATH}"
 
 EXPOSE 8765
 ENTRYPOINT ["/app/box/entrypoint.sh"]

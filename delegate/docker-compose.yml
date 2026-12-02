@@ -13,7 +13,7 @@ services:
     init: true                       # reaps the browser / shell processes Hermes leaves behind
     restart: unless-stopped
     environment:
-      DELEGATE_TOOLSETS: web,terminal,file,browser,todo
+      DELEGATE_TOOLSETS: web,terminal,file,browser,code_execution,todo
       DELEGATE_RUN_BUDGET_S: ${DELEGATE_RUN_BUDGET_S:-900}
     ports:
       - "127.0.0.1:8765:8765"        # only this laptop; Tailscale Funnel forwards to it
