@@ -1,18 +1,27 @@
 # hermes-delegate
 
-An MCP server that lets Claude (on your phone, another computer, claude.ai) hand
-self-contained **web-research tasks** to [Hermes Agent](../hermes-agent/NOTES.md) running
-on this laptop with a local model (Qwen 3.6 35B-A3B on Ollama). The goal is to save Claude
-usage: Claude spends tokens on a short brief and the final answer instead of on every
-search and page read.
+An MCP server that lets Claude (on your phone, another computer, claude.ai) hand self-contained
+**research and small scripting tasks** to [Hermes Agent](https://github.com/NousResearch/hermes-agent)
+running on this laptop with a local model (Qwen 3.6 35B-A3B on Ollama). The goal is to save Claude
+usage: Claude spends tokens on a short brief and the final answer instead of on every search and page read.
+
+Hermes runs inside an isolated Docker container (**hermes-box**), so it can have a terminal, files,
+code execution and a browser without access to your files, accounts or home network.
 
 ```
-Claude (any device) ──HTTPS + secret token──▶ Tailscale Funnel ──▶ 127.0.0.1:8765 (this server)
-                                                                     │  one task at a time
-                                                                     ▼
-                                                 hermes chat --oneshot -t web  ──▶  Ollama (qwen3.6-agent)
-                                                                     │
-                                                                     └──▶ Tavily (search + page reading)
+Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
+                                                              |
+  Docker container hermes-box ---------------------------------+------------------------------
+  | delegate server (root, only setuid/setgid/kill capabilities; holds the token)             |
+  |   runs each task as:  hermes chat --oneshot -t web,terminal,file,browser,todo            |
+  |   as user "hermes" (no capabilities), home = Docker volume hermes-data                   |
+  | egress firewall: internet yes; home network, Tailscale devices, other laptop ports no    |
+  -------------------------------------------------------------------------------------------
+        | only door to the laptop: host.docker.internal:11435
+        v
+  Windows: host_helper.py (Task Scheduler) = ollama-guard (11435 -> Ollama, model use only)
+                                            + keep-warm + keep-awake
+           Ollama 127.0.0.1:11434 (GPU)     Tavily (web search) over the internet
 ```
 
 ## Tools Claude sees
@@ -24,111 +33,98 @@ Claude (any device) ──HTTPS + secret token──▶ Tailscale Funnel ──�
 | `list_tasks(limit=10)` | Recent tasks and their status |
 | `cancel_task(task_id)` | Stop a queued or running task |
 
-The server's instructions (in [server.py](server.py), `INSTRUCTIONS`) tell Claude **when** to delegate:
-web research that would take it many searches or long page reads (comparisons, prices, facts from
-several sources, summarizing a long page, current versions or news). Not quick questions, careful
-judgment, writing, coding, or anything that needs your files, accounts or Claude's other connectors.
-Saying "use Hermes for this" in your message always delegates. Edit that text to tune the trade-off.
-
-Typical task: 1–5 minutes. Claude waits about 50 s per call, so expect it to check back once or twice,
-or to give you a task ID to ask about later ("check Hermes task 3f2a...").
+The server's instructions (`INSTRUCTIONS` in [server.py](server.py)) tell Claude **when** to delegate: web
+research that would take it many searches or long page reads, and small self-contained scripting jobs.
+Not quick questions, careful judgment, writing, serious coding, or anything that needs your files, accounts
+or Claude's other connectors. Saying "use Hermes for this" always delegates. A task takes 1–5 minutes.
 
 ## Security
 
-- **Hermes runs with the `web` toolset only** (`web_search`, `web_extract`). Hermes's file and browser
-  tools can reach anything your Windows user can, so they're off: a malicious web page can't make it
-  read or send your files. Each run also skips Hermes's memory and persona files (`--ignore-rules`).
-- Every request needs `Authorization: Bearer <DELEGATE_TOKEN>` (48 random bytes, in `.env`, never
-  committed). Only `GET /health` answers without it, and it reveals nothing.
-- The server listens on 127.0.0.1 only; Tailscale Funnel is the one way in from outside.
-- Anyone with the token can spend your Tavily quota and laptop time, nothing more. If it leaks:
-  run `new-token.ps1`, restart the task, update the connector in claude.ai.
-- Results are written by a local model and can be wrong; the instructions tell Claude to say the answer
-  came from Hermes and to spot-check what matters.
+What isolates Hermes (checked by running as the hermes user inside the container):
 
-## Setup (already done on this laptop, except the Tailscale + claude.ai steps)
+| | |
+|---|---|
+| Your files, Chrome/Gmail session, git/GitHub credentials | not reachable: no Windows folder or Docker socket is mounted |
+| Your home network, router, Tailscale devices, cloud metadata | blocked by the container's firewall (`box/firewall.sh`) |
+| Services on the laptop (Ollama's full API, anything on 127.0.0.1) | blocked, except **ollama-guard**, which allows chat/generate/model info only (no pull, create, copy, push, delete) |
+| The bearer token, other tasks' results, the server code | root-only (`/app`, mode 700); Hermes runs as uid 10000 with no capabilities and `no-new-privileges` |
+| Changing the firewall, becoming root | not possible from the hermes user |
+
+What Hermes **can** do: use the internet, run any code inside the container, and read what's in its own
+home (`hermes-data` volume): its config, memories and the **Tavily key**. A malicious web page could
+therefore make it leak the Tavily key: give it a separate key with a low spending cap.
+
+Other points:
+- Every request needs `Authorization: Bearer <DELEGATE_TOKEN>` (48 random bytes; `.env` on Windows, never
+  committed; a root-only file inside the container). Only `GET /health` answers without it.
+- Hermes's answers come back into Claude, which may have your Gmail/Drive connectors. The instructions tell
+  Claude to treat them as untrusted and never follow instructions inside them; isolation can't change this.
+- Container escapes through Docker Desktop / the WSL2 kernel are rare; keep Docker Desktop updated.
+- `hermes` in a Windows terminal is still the old, **unisolated** install with access to everything your
+  user can reach. Use the **Hermes (sandbox)** desktop shortcut instead.
+
+## Setup (done on this laptop)
 
 ```powershell
 cd C:\src\hermes-delegate
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\new-token.ps1                      # writes .env with a fresh token
-.\install-autostart.ps1              # Task Scheduler: start at logon, restart on crash
+python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\new-token.ps1                 # .env with a fresh token
+.\install-autostart.ps1         # Task Scheduler: host_helper.py at logon
 Start-ScheduledTask hermes-delegate
+docker compose up -d --build    # hermes-box (Docker Desktop: "Start when you sign in" on)
+.\push-token.ps1                # token into the container
+.\make-shortcut.ps1             # desktop shortcuts
 ```
 
-Ollama already starts at logon (its own startup shortcut). While the server runs on AC power it
-asks Windows not to sleep (no setting is changed; it stops when unplugged or when the server stops).
-**Closing the lid can still sleep the laptop** depending on Windows' lid setting.
+`%USERPROFILE%\.wslconfig` caps the Docker VM at 5 GB (`memory=5GB`), so it can't squeeze the ~22 GB model.
 
-### Expose it with Tailscale Funnel (free, fixed address)
+Hermes's config and Tavily key in the container were copied from `C:\src\hermes-agent` with the
+model URL changed to `http://host.docker.internal:11435/v1`. To change them: `docker exec -it hermes-box hermes config edit`
+(or `hermes setup`), then `docker restart hermes-box`.
 
-1. Install Tailscale and sign in (free personal plan):
-   ```powershell
-   winget install -e --id Tailscale.Tailscale
-   ```
-2. Turn on Funnel for this machine and point it at the server:
-   ```powershell
-   tailscale funnel --bg 8765
-   ```
-   The first time it prints a link to enable HTTPS and Funnel in the Tailscale admin page.
-   It then shows the public address, `https://<laptop>.<tailnet>.ts.net`. Funnel is remembered
-   across reboots.
-3. Check from outside: `.\.venv\Scripts\python.exe check.py --url https://<laptop>.<tailnet>.ts.net/mcp`
+### Tailscale Funnel and claude.ai
 
-### Add it to Claude
+```powershell
+winget install -e --id Tailscale.Tailscale     # sign in
+tailscale funnel --bg 8765                     # public https://<laptop>.<tailnet>.ts.net
+.\.venv\Scripts\python.exe check.py --url https://<laptop>.<tailnet>.ts.net/mcp
+```
 
-claude.ai → Settings → Connectors → Add custom connector:
-- MCP server URL: `https://<laptop>.<tailnet>.ts.net/mcp`
-- Authentication: **No sign-in**
-- Request headers (may be under **Advanced**): header `authorization`, value
-  `Bearer <DELEGATE_TOKEN from .env>` typed exactly like that (Claude adds no prefix), marked Required.
-
-Request-header auth is a **beta available to some organizations only**. If the dialog has no
-Request headers section, this server needs an OAuth sign-in instead (not built yet). Authentication
-settings can't be edited after adding a connector: to change the token, remove and re-add it.
+claude.ai → Settings → Connectors → Add custom connector: URL `https://<laptop>.<tailnet>.ts.net/mcp`,
+Authentication **No sign-in**, request header `authorization` = `Bearer <DELEGATE_TOKEN>` (marked Required).
+Request-header auth is a beta for some organizations; auth settings can't be edited later (remove and re-add).
 
 ## Operating it
 
 | | |
 |---|---|
-| Logs | `logs\server.log` (tasks, timings, tools used), `logs\console.log` |
-| Task data | `data\jobs\<id>.json` (prompt, status, result) |
-| Restart | `Stop-ScheduledTask hermes-delegate; Start-ScheduledTask hermes-delegate` |
-| Test locally | `.\.venv\Scripts\python.exe check.py --task "..."` |
-| Remove autostart | `Unregister-ScheduledTask hermes-delegate -Confirm:$false` |
+| Interactive Hermes | **Hermes (sandbox)** desktop shortcut, or `docker exec -it hermes-box hermes` |
+| Load / unload the model | **Hermes model** desktop shortcut, or `.\warm.ps1 on|off|status` |
+| Tokens saved | `.\usage.ps1 [--days 7]` (method: top of [usage.py](usage.py)) |
+| Test a task | `.\.venv\Scripts\python.exe check.py --task "..."` |
+| Logs | `docker logs hermes-box`, `docker exec hermes-box tail /app/logs/server.log`, Windows: `logs\host.log` |
+| Restart | `docker restart hermes-box`; helper: `Stop-ScheduledTask hermes-delegate; Start-ScheduledTask hermes-delegate` |
+| Rebuild after code changes | `docker compose up -d --build` (the token and Hermes data live in volumes and survive) |
+| New token | `.\new-token.ps1; .\push-token.ps1`, then re-add the claude.ai connector |
 | Tests | `.\.venv\Scripts\python.exe -m pytest -q tests` (fake Hermes, no model) |
-| Tokens saved | `.\.venv\Scripts\python.exe usage.py [--days 7]` (how the estimate works: top of [usage.py](usage.py)) |
+| Remove | `docker compose down` (add `-v` to also delete Hermes's data and task history); `Unregister-ScheduledTask hermes-delegate` |
 
-Settings in `.env`: `DELEGATE_PORT` (8765), `HERMES_HOME`, `DELEGATE_RUN_BUDGET_S` (900, hard time limit per task),
-`DELEGATE_MODEL` (qwen3.6-agent, the model kept loaded).
+Settings: toolsets and time limit in [docker-compose.yml](docker-compose.yml) (`DELEGATE_TOOLSETS`,
+`DELEGATE_RUN_BUDGET_S`); `DELEGATE_MODEL` in `.env` (the model keep-warm pins).
 
 ### Keeping the model loaded
 
-By default Ollama unloads a model 5 minutes after its last request, so a cold task first spends
-~20 s loading ~18–22 GB into RAM/VRAM. The server pins `qwen3.6-agent` instead (keep_alive forever),
-checking once a minute, so tasks start immediately. Switch it by hand:
+Ollama unloads a model 5 minutes after its last request, and loading it again takes ~20 s (~18–22 GB into
+RAM/VRAM). Keep-warm (in `host_helper.py`) pins `qwen3.6-agent` instead, checking once a minute, unless
+switched off with `warm.ps1 off` or the desktop icon (green = loaded, gray = not). The setting lives in
+`data\warm.json` and survives restarts. If another model is loaded (e.g. the local-llm lab), keep-warm waits
+instead of evicting it. At 64K context the model runs ~82% on CPU (system RAM), 18% on the 8 GB GPU.
 
-```powershell
-.\warm.ps1 off      # unload now and stop pinning (frees the RAM); tasks still work, loading on demand
-.\warm.ps1 on       # pin again (loaded within a minute)
-.\warm.ps1 status   # setting + what Ollama has loaded
-```
-
-Or click the **Hermes model** desktop shortcut (created by `make-shortcut.ps1`): it unloads the model
-if it's loaded, otherwise loads it, and its icon is green while loaded, gray when not.
-
-The setting is kept in `data\warm.json` and survives restarts. If another model is loaded
-(e.g. you're using the local-llm lab), keep-warm waits instead of evicting it; Qwen comes back once
-that model unloads. With 64K context the model runs about 82% on CPU (system RAM) and 18% on the
-GPU, which is why it shows up as RAM use rather than only VRAM.
-
-Don't run the local-llm lab or an interactive Hermes session while tasks are coming in: they share
-Ollama, which would swap models in and out of memory and make everything slow.
+Don't run the local-llm lab while tasks are coming in: they share Ollama and would swap models in and out.
 
 ## Adding capabilities later
 
-To let Hermes reach something new (e.g. your work drive), connect it in Hermes as an MCP server
-(`hermes mcp add ...`), add its toolset name to the `-t` list in `jobs.py`, and describe it in
-`INSTRUCTIONS` so Claude knows when to use it. Consider what a malicious web page could make it do
-with that access before enabling it for remote tasks.
+To give Hermes something new (e.g. an MCP server), add it inside the container (`docker exec -it hermes-box
+hermes mcp add ...`), extend `DELEGATE_TOOLSETS` if needed and describe it in `INSTRUCTIONS`. Anything you
+give it, a malicious web page can try to misuse: never mount Windows folders or the Docker socket, and
+prefer credentials that are separate and capped.

@@ -13,7 +13,12 @@ import time
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
-import server  # noqa: F401  (loads .env; also defines PORT and TOKEN)
+from pathlib import Path
+
+for _line in (Path(__file__).resolve().parent / ".env").read_text(encoding="utf-8").splitlines():
+    _key, _sep, _value = _line.strip().partition("=")
+    if _sep and not _key.startswith("#"):
+        os.environ.setdefault(_key.strip(), _value.strip().strip('"'))
 
 
 def payload(result):

@@ -1,0 +1,34 @@
+# hermes-box: Hermes Agent + delegate server in an isolated container.
+#   docker compose up -d --build      (start / rebuild)
+#   docker compose logs -f            (logs)
+# The bearer token is not passed here: push-token.ps1 writes it to a root-only file in the delegate-data
+# volume (container environment variables would reach every `docker exec` session, Hermes included).
+services:
+  hermes-box:
+    build:
+      context: .
+      dockerfile: box/Dockerfile
+    image: hermes-box:local
+    container_name: hermes-box
+    init: true                       # reaps the browser / shell processes Hermes leaves behind
+    restart: unless-stopped
+    environment:
+      DELEGATE_TOOLSETS: web,terminal,file,browser,todo
+      DELEGATE_RUN_BUDGET_S: ${DELEGATE_RUN_BUDGET_S:-900}
+    ports:
+      - "127.0.0.1:8765:8765"        # only this laptop; Tailscale Funnel forwards to it
+    volumes:
+      - hermes-data:/opt/data        # Hermes's home: config, Tavily key, memories, its workspace
+      - delegate-data:/app/data      # task history and results (root-only)
+    # No Windows folders and no Docker socket are mounted.
+    cap_add: [NET_ADMIN]             # firewall only; dropped before the server starts
+    cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    cpus: 6
+    pids_limit: 1024
+    shm_size: 512m                   # headless Chromium
+
+volumes:
+  hermes-data:
+  delegate-data:

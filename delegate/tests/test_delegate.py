@@ -98,6 +98,17 @@ def test_keep_warm_decisions(tmp_path):
     assert not kw.enabled()
 
 
+def test_ollama_guard_allows_only_model_use():
+    from ollama_guard import allowed
+
+    assert allowed("POST", "/v1/chat/completions") and allowed("POST", "/api/chat")
+    assert allowed("GET", "/api/version") and allowed("GET", "/v1/models/qwen3.6-agent")
+    for method, path in [("DELETE", "/api/delete"), ("POST", "/api/pull"), ("POST", "/api/create"),
+                         ("POST", "/api/push"), ("POST", "/api/copy"), ("GET", "/api/chat"),
+                         ("POST", "/api/chat/../delete")]:
+        assert not allowed(method, path), (method, path)
+
+
 def test_bearer_auth_blocks_missing_and_wrong_tokens(monkeypatch):
     monkeypatch.setenv("DELEGATE_TOKEN", "x" * 40)
     import server

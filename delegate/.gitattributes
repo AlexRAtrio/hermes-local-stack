@@ -1,0 +1,2 @@
+*.sh text eol=lf
+box/Dockerfile text eol=lf

@@ -58,12 +58,20 @@ class Job:
 class JobRunner:
     def __init__(self, data_dir: Path, hermes_bin: str, hermes_home: str,
                  run_budget_s: int = 900, max_turns: int = 20,
-                 ollama_url: str = "http://127.0.0.1:11434", command=None):
+                 ollama_url: str = "http://127.0.0.1:11434", command=None,
+                 toolsets: str = "web", run_as: list[str] | None = None, prompt_dir: Path | None = None,
+                 workdir: Path | None = None):
         self.dir = data_dir / "jobs"
-        self.workdir = data_dir / "workspace"   # empty cwd for Hermes runs
-        self.dir.mkdir(parents=True, exist_ok=True)
-        self.workdir.mkdir(parents=True, exist_ok=True)
+        # Hermes reads its prompt from prompt_dir (in the container: a folder Hermes's user can read,
+        # while jobs/ with every task's result stays root-only) and works in workdir.
+        self.prompt_dir = prompt_dir or self.dir
+        self.workdir = workdir or data_dir / "workspace"
         self.hermes_bin, self.hermes_home = hermes_bin, hermes_home
+        self.toolsets, self.run_as = toolsets, list(run_as or [])
+        # With run_as (container) Hermes's home is private to its user; run_as changes into the
+        # workdir itself (env --chdir), so this process never needs to touch it.
+        for d in (self.dir, self.prompt_dir, *(() if self.run_as else (self.workdir,))):
+            d.mkdir(parents=True, exist_ok=True)
         self.run_budget_s, self.max_turns, self.ollama_url = run_budget_s, max_turns, ollama_url
         self._command = command or self._hermes_command   # injectable for tests
         self.jobs: dict[str, Job] = {}
@@ -135,8 +143,8 @@ class JobRunner:
                      job.hermes_tokens.get("output", "?"), job.research_chars)
 
     def _hermes_command(self, prompt_file: Path) -> list[str]:
-        return [self.hermes_bin, "chat", "--query-file", str(prompt_file), "--oneshot",
-                "-t", "web", "--ignore-rules", "--source", "tool",
+        return [*self.run_as, self.hermes_bin, "chat", "--query-file", str(prompt_file), "--oneshot",
+                "-t", self.toolsets, "--ignore-rules", "--source", "tool",
                 # --run-budget is refused in this mode; the kill timer in _run enforces the time limit.
                 "--max-turns", str(self.max_turns), "--format", "stream-json"]
 
@@ -144,11 +152,15 @@ class JobRunner:
         if not self._ollama_up():
             job.error = "Ollama isn't running on the laptop, so Hermes can't work. Start Ollama and retry."
             return
-        prompt_file = self.dir / f"{job.id}.prompt.txt"
+        prompt_file = self.prompt_dir / f"{job.id}.prompt.txt"
         prompt_file.write_text(WORKER_BRIEF + job.task, encoding="utf-8")
-        env = {**os.environ, "HERMES_HOME": self.hermes_home, "PYTHONIOENCODING": "utf-8"}
+        prompt_file.chmod(0o644)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("DELEGATE_")}
+        env.update(HERMES_HOME=self.hermes_home, PYTHONIOENCODING="utf-8")
+        if self.run_as:   # container: run with the hermes user's home
+            env["HOME"] = self.hermes_home
         self._proc = subprocess.Popen(
-            self._command(prompt_file), cwd=self.workdir, env=env,
+            self._command(prompt_file), cwd=None if self.run_as else self.workdir, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
             text=True, encoding="utf-8", errors="replace",
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -162,6 +174,8 @@ class JobRunner:
         finally:
             killer.cancel()
             self._proc = None
+            if self.prompt_dir != self.dir:   # container: don't leave tasks where Hermes can read them
+                prompt_file.unlink(missing_ok=True)
         if job.status == "cancelled":
             return
         if not job.result:

@@ -1,4 +1,6 @@
-# Creates the "Hermes model" desktop shortcut (click: load / unload the model) and its two icons.
+# Creates the desktop shortcuts and their icons:
+#   "Hermes model"     click: load / unload the model in Ollama
+#   "Hermes (sandbox)" opens an interactive Hermes session inside the hermes-box container
 $root = $PSScriptRoot
 $assets = Join-Path $root 'assets'
 New-Item -ItemType Directory -Force $assets | Out-Null
@@ -28,6 +30,7 @@ function New-Icon($path, $color) {
 
 New-Icon (Join-Path $assets 'model-on.ico') ([System.Drawing.Color]::FromArgb(22, 163, 74))    # green: loaded
 New-Icon (Join-Path $assets 'model-off.ico') ([System.Drawing.Color]::FromArgb(115, 115, 115)) # gray: unloaded
+New-Icon (Join-Path $assets 'sandbox.ico') ([System.Drawing.Color]::FromArgb(37, 99, 235))    # blue: Hermes session
 
 $loaded = $false
 try { $loaded = [bool]((Invoke-RestMethod http://127.0.0.1:11434/api/ps -TimeoutSec 5).models | Where-Object { $_.name -like 'qwen3.6-agent*' }) } catch {}
@@ -40,5 +43,15 @@ $s.WorkingDirectory = $root
 $s.WindowStyle = 7   # start minimized
 $s.Description = 'Load / unload the Hermes model (qwen3.6-agent)'
 $s.IconLocation = (Join-Path $assets $(if ($loaded) { 'model-on.ico' } else { 'model-off.ico' })) + ',0'
+$s.Save()
+Write-Host "Created $lnk"
+
+$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Hermes (sandbox).lnk'
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$s.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$s.Arguments = '-NoProfile -Command "docker exec -it hermes-box hermes; if ($LASTEXITCODE) { Read-Host ''Is Docker Desktop running? Press Enter to close'' }"'
+$s.WorkingDirectory = $root
+$s.Description = 'Interactive Hermes Agent inside the isolated hermes-box container'
+$s.IconLocation = (Join-Path $assets 'sandbox.ico') + ',0'
 $s.Save()
 Write-Host "Created $lnk"
