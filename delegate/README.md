@@ -117,7 +117,8 @@ Settings: toolsets and time limit in [docker-compose.yml](docker-compose.yml) (`
 
 Ollama unloads a model 5 minutes after its last request, and loading it again takes ~20 s (~18–22 GB into
 RAM/VRAM). Keep-warm (in `host_helper.py`) pins `qwen3.6-agent` instead, checking once a minute, unless
-switched off with `warm.ps1 off` or the desktop icon (green = loaded, gray = not). The setting lives in
+switched off with `warm.ps1 off` or the desktop icon. The icon shows the live state, checked every 10 s by the helper:
+green = the model is loaded (in RAM), gray = it isn't, whatever loaded or unloaded it. The setting lives in
 `data\warm.json` and survives restarts. If another model is loaded (e.g. the local-llm lab), keep-warm waits
 instead of evicting it. At 64K context the model runs ~82% on CPU (system RAM), 18% on the 8 GB GPU.
 

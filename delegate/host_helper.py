@@ -4,6 +4,7 @@ One process, started at logon by Task Scheduler (install-autostart.ps1):
   - ollama-guard: filtered proxy that is the container's only way to reach Ollama
   - keep-warm:    keeps the Hermes model loaded in Ollama (switch with warm.ps1 / the desktop icon)
   - keep-awake:   stops Windows sleeping while plugged in
+  - icon sync:    the "Hermes model" desktop icon is green while the model is loaded, gray when not
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 if sys.stdout is None or sys.stderr is None:   # started by pythonw: no console
     sys.stdout = sys.stderr = open(ROOT / "logs" / "console.log", "a", encoding="utf-8", buffering=1)
 
+from desktop_icon import IconSync  # noqa: E402
 from ollama_guard import serve   # noqa: E402
 from warm import KeepWarm         # noqa: E402
 
@@ -67,5 +69,7 @@ if __name__ == "__main__":
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         handlers=[logging.FileHandler(ROOT / "logs" / "host.log", encoding="utf-8"), logging.StreamHandler()])
     keep_awake_while_plugged_in()
-    KeepWarm(ROOT / "data" / "warm.json", os.environ.get("DELEGATE_MODEL", "qwen3.6-agent")).start()
+    model = os.environ.get("DELEGATE_MODEL", "qwen3.6-agent")
+    KeepWarm(ROOT / "data" / "warm.json", model).start()
+    IconSync(ROOT / "assets", model).start()
     serve(int(os.environ.get("GUARD_PORT", "11435"))).serve_forever()
