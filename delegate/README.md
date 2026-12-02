@@ -114,6 +114,9 @@ checking once a minute, so tasks start immediately. Switch it by hand:
 .\warm.ps1 status   # setting + what Ollama has loaded
 ```
 
+Or click the **Hermes model** desktop shortcut (created by `make-shortcut.ps1`): it unloads the model
+if it's loaded, otherwise loads it, and its icon is green while loaded, gray when not.
+
 The setting is kept in `data\warm.json` and survives restarts. If another model is loaded
 (e.g. you're using the local-llm lab), keep-warm waits instead of evicting it; Qwen comes back once
 that model unloads. With 64K context the model runs about 82% on CPU (system RAM) and 18% on the
