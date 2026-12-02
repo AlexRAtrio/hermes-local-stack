@@ -17,6 +17,11 @@ if [ ! -x /opt/data/.venvs/work/bin/python ]; then   # Python with pip for the c
     s6-setuidgid hermes /usr/local/bin/python3 -m venv /opt/data/.venvs/work
 fi
 
+# approvals.single_query_mode for one-shot runs (see docker-compose.yml), as the hermes user like `hermes config set`.
+case "${HERMES_ONESHOT_APPROVALS:-}" in
+    approve|deny) s6-setuidgid hermes env HOME=/opt/data /opt/hermes/.venv/bin/hermes config set                       approvals.single_query_mode "$HERMES_ONESHOT_APPROVALS" >/dev/null 2>&1                   || echo "[delegate] couldn't set approvals.single_query_mode" ;;
+esac
+
 if [ ! -s "$DELEGATE_TOKEN_FILE" ]; then
     echo "[delegate] no token yet: run push-token.ps1 on Windows; waiting..."
     while [ ! -s "$DELEGATE_TOKEN_FILE" ]; do sleep 5; done

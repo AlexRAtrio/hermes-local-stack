@@ -15,6 +15,10 @@ services:
     environment:
       DELEGATE_TOOLSETS: web,terminal,file,browser,code_execution,todo
       DELEGATE_RUN_BUDGET_S: ${DELEGATE_RUN_BUDGET_S:-900}
+      # One-shot runs (Claude's delegated tasks, hermes-console chat) have nobody to approve commands Hermes
+      # rates as risky (python3 -c, execute_code, ...): approve = run them in this sandbox, deny = refuse.
+      # Interactive `hermes` sessions still ask. Applied to Hermes's config at every container start.
+      HERMES_ONESHOT_APPROVALS: approve
     ports:
       - "127.0.0.1:8765:8765"        # only this laptop; Tailscale Funnel forwards to it
     volumes:

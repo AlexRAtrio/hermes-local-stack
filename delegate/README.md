@@ -54,7 +54,8 @@ What isolates Hermes (checked by running as the hermes user inside the container
 | The bearer token, other tasks' results, the server code | root-only (`/app`, mode 700); Hermes runs as uid 10000 with no capabilities and `no-new-privileges` |
 | Changing the firewall, becoming root | not possible from the hermes user |
 
-What Hermes **can** do: use the internet, run any code inside the container, and read what's in its own
+What Hermes **can** do: use the internet, run any code inside the container (one-shot runs don't stop for
+approval prompts: `HERMES_ONESHOT_APPROVALS: approve` in docker-compose.yml, `deny` to refuse instead), and read what's in its own
 home (`hermes-data` volume): its config, memories and the **Tavily key**. A malicious web page could
 therefore make it leak the Tavily key: give it a separate key with a low spending cap.
 
