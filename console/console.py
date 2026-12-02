@@ -67,6 +67,9 @@ def api_post(path: str, body: dict):
         return {"message": backend.unload_model()}
     if path == "/api/model/switch":
         return {"steps": backend.switch_model(str(body.get("name", "")), bool(body.get("force")))}
+    if path == "/api/terminal":
+        chat_id = str(body.get("chat_id") or "")
+        return {"message": backend.open_terminal(store.get(chat_id).get("hermes_session", "") if chat_id else "")}
     if path == "/api/chat/stop":
         return {"stopped": chat.stop()}
     if path == "/api/chats/delete":

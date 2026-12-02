@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -310,6 +311,23 @@ def settings() -> dict:
 
 # ------------------------------------------------------------------ direct chat with Hermes
 
+def open_terminal(hermes_session: str = "") -> str:
+    """Open a terminal window on this laptop with Hermes's own interactive session (same as typing
+    `hermes`), resuming a console chat's Hermes session when one is given."""
+    shim = DELEGATE_DIR / "bin" / "hermes.cmd"
+    if not shim.exists():
+        raise Error(f"{shim} not found")
+    if hermes_session and not re.fullmatch(r"[A-Za-z0-9_.-]{1,200}", hermes_session):
+        raise Error("bad session id")
+    args = [str(shim), *(["chat", "--resume", hermes_session] if hermes_session else [])]
+    wt = shutil.which("wt.exe")
+    if wt:
+        subprocess.Popen([wt, "-w", "new", "--title", "Hermes", "cmd", "/k", *args])
+    else:
+        subprocess.Popen(["cmd", "/k", *args], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+    return "Opened a terminal with Hermes" + (" (continuing this chat)." if hermes_session else ".")
+
+
 class ChatStore:
     """Conversations started from the console, saved as JSON in data/chats (on Windows)."""
 
@@ -358,6 +376,29 @@ class ChatStore:
         self._path(chat_id).unlink(missing_ok=True)
 
 
+# Hermes's stream-json output leaves the model's reasoning out. The agent runs in Hermes's gateway, which
+# publishes reasoning only for sessions shown in its own UI ("tui" source, display.show_reasoning, default on),
+# and the stream-json viewer drops those events. So the console starts the session as "tui" and runs Hermes
+# with this small wrapper that forwards them as {"type": "reasoning", "text": ...}. Hermes itself is unchanged.
+REASONING_PATCH = """
+import os, site, sys
+sys.argv[0] = 'hermes'
+site.addsitedir(os.environ['HERMES_SITE'])
+from hermes_cli import gateway_chat_view
+_dispatch = gateway_chat_view.GatewayChatView._dispatch_event
+def dispatch(self, kind, admission, payload):
+    if kind == 'reasoning.delta' and self.emitter is not None:
+        text = (payload or {}).get('text') or ''
+        if text:
+            self.emitter._emit({'type': 'reasoning', 'text': str(text)})
+        return
+    return _dispatch(self, kind, admission, payload)
+gateway_chat_view.GatewayChatView._dispatch_event = dispatch
+from hermes_cli.main import main
+sys.exit(main())
+"""
+
+
 class ChatRunner:
     """One Hermes turn at a time, run in the container as the hermes user with the same tools Claude's
     delegated tasks get. Events are yielded as dicts for the web page."""
@@ -370,10 +411,14 @@ class ChatRunner:
         self._stopped = False
 
     def command(self, resume: str) -> list[str]:
-        inner = ("echo \"PID $$\"; exec hermes chat --query-file - --oneshot --format stream-json "
-                 f"-t {CHAT_TOOLSETS}" + (" --resume \"$1\"" if resume else ""))
+        # Runs Hermes the way its own launcher does, plus REASONING_PATCH (thinking events). PID comes first
+        # so Stop can kill the process inside the container.
+        inner = ('echo "PID $$"; SITE=$(echo /opt/hermes/.venv/lib/python3*/site-packages); '
+                 'export PYTHONPATH="/opt/hermes:$SITE" HERMES_SITE="$SITE"; '
+                 'exec /opt/hermes/.venv/bin/python -P -c "$0" chat --query-file - --oneshot '
+                 f'--format stream-json --source tui -t {CHAT_TOOLSETS}' + (' --resume "$1"' if resume else ''))
         return ["docker", "exec", "-i", "-u", "hermes", "-w", WORKDIR, "-e", "HOME=/opt/data", CONTAINER,
-                "sh", "-c", inner, "sh", *([resume] if resume else [])]
+                "sh", "-c", inner, REASONING_PATCH, *([resume] if resume else [])]
 
     def turn(self, chat_id: str | None, message: str):
         if not self._busy.acquire(blocking=False):
@@ -382,7 +427,7 @@ class ChatRunner:
             chat = self.store.get(chat_id) if chat_id else self.store.new(message)
             yield {"type": "chat", "id": chat["id"], "title": chat["title"]}
             chat["messages"].append({"role": "user", "text": message, "at": time.time()})
-            reply = {"role": "hermes", "text": "", "tools": [], "at": time.time()}
+            reply = {"role": "hermes", "text": "", "parts": [], "at": time.time()}
             chat["messages"].append(reply)
             self.store.save(chat)
             yield from self._run(chat, reply, message)
@@ -408,25 +453,41 @@ class ChatRunner:
             except ValueError:
                 continue
             kind = ev.get("type")
-            if kind == "text":
-                reply["text"] += ev.get("text", "")
-                yield {"type": "text", "text": ev.get("text", "")}
+            if kind in ("text", "reasoning"):
+                piece = ev.get("text", "")
+                if kind == "text":
+                    reply["text"] += piece
+                parts = reply["parts"]
+                if parts and parts[-1]["kind"] == kind:
+                    parts[-1]["text"] += piece
+                else:
+                    parts.append({"kind": kind, "text": piece})
+                yield {"type": kind, "text": piece}
             elif kind == "tool_use":
                 args = ev.get("input") or {}
                 detail = (args.get("query") or args.get("command") or args.get("code")
                           or ", ".join(args.get("urls") or []) or args.get("path") or args.get("url") or "")
-                tool = {"name": ev.get("name", "?"), "detail": str(detail)[:400], "output": ""}
-                reply["tools"].append(tool)
+                tool = {"kind": "tool", "name": ev.get("name", "?"), "detail": str(detail)[:2000], "output": "",
+                        "done": False}
+                reply["parts"].append(tool)
                 yield {"type": "tool", "name": tool["name"], "detail": tool["detail"]}
             elif kind == "tool_result":
                 out = str(ev.get("output") or "")
-                if reply["tools"]:
-                    reply["tools"][-1]["output"] = out[:1500]
-                yield {"type": "tool_result", "output": out[:1500]}
+                tool = next((p for p in reversed(reply["parts"]) if p["kind"] == "tool" and not p["done"]), None)
+                if tool:
+                    tool.update(output=out[:3000], done=True, seconds=round(ev.get("duration_ms", 0) / 1000, 1))
+                yield {"type": "tool_result", "output": out[:3000], "seconds": round(ev.get("duration_ms", 0) / 1000, 1)}
             elif kind == "result":
                 if ev.get("session_id"):
                     chat["hermes_session"] = ev["session_id"]
-                if not reply["text"].strip() and ev.get("text"):
+                if ev.get("text"):
+                    # Streamed deltas lose their newline-only chunks in Hermes's gateway; the result holds the
+                    # final answer intact, so it replaces the streamed text after the last step.
+                    parts = reply["parts"]
+                    if parts and parts[-1]["kind"] == "text":
+                        parts[-1]["text"] = ev["text"]
+                    else:
+                        parts.append({"kind": "text", "text": ev["text"]})
                     reply["text"] = ev["text"]
                 reply["tokens"] = ev.get("tokens") or {}
                 if ev.get("exit_code", 0) != 0 or ev.get("error"):

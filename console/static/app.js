@@ -14,6 +14,13 @@ async function api(path, body) {
   }
   const r = await fetch(path, opts);
   const data = await r.json().catch(() => ({ error: r.statusText }));
+  // The console restarted since this page loaded (new per-run key): reload once to pick up the new key.
+  if (r.status === 403 && /stale page key/.test(data.error || "") && !sessionStorage.getItem("reloaded")) {
+    sessionStorage.setItem("reloaded", "1");
+    location.reload();
+    return new Promise(() => {});
+  }
+  if (r.ok) sessionStorage.removeItem("reloaded");
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
@@ -212,21 +219,40 @@ function md(text) {
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>')
     .replace(/^#{1,6} (.*)$/gm, "<b class='h'>$1</b>")
     .replace(/^\s*[-*] (.*)$/gm, "<span class='li'>• $1</span>")
-    .replace(/\n/g, "<br>");
+    .replace(/\n/g, "<br>")
+    .replace(/(<\/span>|<\/b>)<br>(?=<span class='li'>|<b class='h'>)/g, "$1");   // block lines need no extra break
   return s.replace(/\u0001(\d+)\u0001/g, (_, i) => `<code>${inline[i]}</code>`)
     .replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre>${blocks[i]}</pre>`);
 }
 
-function toolHtml(t) {
-  return `<details class="tool"><summary>🔧 ${esc(t.name)} <span class="muted">${esc((t.detail || "").slice(0, 120))}</span></summary>
-    ${t.detail && t.detail.length > 120 ? `<pre>${esc(t.detail)}</pre>` : ""}${t.output ? `<pre>${esc(t.output)}</pre>` : ""}</details>`;
+function toolHtml(t, live) {
+  const state = t.done ? (t.seconds ? `${t.seconds} s` : "") : live ? "<span class='running'>running…</span>" : "<span class='err'>not finished</span>";
+  return `<details class="step tool"><summary>🔧 <b>${esc(t.name)}</b> <span class="muted">${esc((t.detail || "").split("\n")[0].slice(0, 140))}</span> ${state}</summary>
+    ${t.detail && (t.detail.length > 140 || t.detail.includes("\n")) ? `<pre>${esc(t.detail)}</pre>` : ""}${t.output ? `<pre>${esc(t.output)}</pre>` : ""}</details>`;
 }
 
-function messageHtml(m) {
+function reasoningHtml(p, open) {
+  const words = p.text.trim().split(/\s+/).length;
+  return `<details class="step thinking-block" ${open ? "open" : ""}><summary>💭 Thinking <span class="muted">(${words} words)</span></summary>
+    <div class="reasoning">${esc(p.text.trim())}</div></details>`;
+}
+
+// One Hermes reply = its steps in the order they happened: thinking, narration, tool calls, the answer.
+function partsHtml(m, live) {
+  const parts = m.parts || [...(m.tools || []).map((t) => ({ kind: "tool", done: true, ...t })), { kind: "text", text: m.text || "" }];
+  const last = parts.length - 1;
+  return parts.map((p, i) => {
+    if (p.kind === "reasoning") return reasoningHtml(p, live && i === last);
+    if (p.kind === "tool") return toolHtml(p, live);
+    return p.text.trim() ? `<div class="body">${md(p.text)}</div>` : "";
+  }).join("");
+}
+
+function messageHtml(m, live) {
   if (m.role === "user") return `<div class="msg user">${md(m.text)}</div>`;
   const meta = [m.seconds ? `${Math.round(m.seconds)} s` : "", m.tokens?.total ? `${num(m.tokens.total)} tokens (local)` : ""].filter(Boolean).join(" · ");
-  return `<div class="msg hermes">${(m.tools || []).map(toolHtml).join("")}
-    <div class="body">${md(m.text || "")}</div>
+  return `<div class="msg hermes${live ? " live" : ""}">${partsHtml(m, live)}
+    ${live ? "<div class='thinking'>Hermes is working…</div>" : ""}
     ${m.error ? `<div class="err">${esc(m.error)}</div>` : ""}${meta ? `<div class="meta">${meta}</div>` : ""}</div>`;
 }
 
@@ -250,7 +276,7 @@ async function openChat(id) {
   if (sending) return;
   const c = await api("/api/chats/" + id);
   chatId = id;
-  $("#messages").innerHTML = c.messages.map(messageHtml).join("");
+  $("#messages").innerHTML = c.messages.map((m) => messageHtml(m, false)).join("");
   $("#messages").scrollTop = $("#messages").scrollHeight;
   loadChats();
 }
@@ -269,10 +295,33 @@ async function send(text) {
   $("#btn-stop").hidden = false;
   $(".empty", $("#messages"))?.remove();
   $("#messages").insertAdjacentHTML("beforeend", messageHtml({ role: "user", text }));
-  const reply = { role: "hermes", text: "", tools: [] };
-  $("#messages").insertAdjacentHTML("beforeend", `<div class="msg hermes live"><div class="tools"></div><div class="body"><span class="thinking">Hermes is working…</span></div></div>`);
-  const live = $("#messages .live");
+  const reply = { role: "hermes", text: "", parts: [] };
+  $("#messages").insertAdjacentHTML("beforeend", messageHtml(reply, true));
+  let live = $("#messages .live");
   const scroll = () => ($("#messages").scrollTop = $("#messages").scrollHeight);
+  let queued = false;
+  const redraw = () => {   // at most once per frame; keeps steps the user opened or closed as they were
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      if (!live) return;   // the reply finished meanwhile
+      const stick = $("#messages").scrollHeight - $("#messages").scrollTop - $("#messages").clientHeight < 80;
+      const opened = [...live.querySelectorAll("details")].map((d) => d.open);
+      const fresh = document.createElement("div");
+      fresh.innerHTML = messageHtml(reply, true);
+      const node = fresh.firstElementChild;
+      node.querySelectorAll("details").forEach((d, i) => { if (i < opened.length) d.open = opened[i]; });
+      live.replaceWith(node);
+      live = node;
+      if (stick) scroll();
+    });
+  };
+  const add = (kind, text) => {
+    const last = reply.parts.at(-1);
+    if (last && last.kind === kind) last.text += text;
+    else reply.parts.push({ kind, text });
+  };
   scroll();
   try {
     const r = await fetch("/api/chat", {
@@ -293,19 +342,30 @@ async function send(text) {
         buf = buf.slice(i + 2);
         if (!chunk.startsWith("data: ")) continue;
         const ev = JSON.parse(chunk.slice(6));
-        if (ev.type === "chat") { chatId = ev.id; loadChats(); }
-        else if (ev.type === "text") { reply.text += ev.text; $(".body", live).innerHTML = md(reply.text); }
-        else if (ev.type === "tool") { reply.tools.push({ name: ev.name, detail: ev.detail, output: "" }); $(".tools", live).innerHTML = reply.tools.map(toolHtml).join(""); }
-        else if (ev.type === "tool_result") { if (reply.tools.length) reply.tools.at(-1).output = ev.output; $(".tools", live).innerHTML = reply.tools.map(toolHtml).join(""); }
-        else if (ev.type === "done") {
-          Object.assign(reply, { text: ev.text || reply.text, error: ev.error, tokens: ev.tokens, seconds: ev.seconds });
-          live.outerHTML = messageHtml(reply);
+        if (ev.type === "chat") { chatId = ev.id; loadChats(); continue; }
+        if (ev.type === "text") { reply.text += ev.text; add("text", ev.text); }
+        else if (ev.type === "reasoning") add("reasoning", ev.text);
+        else if (ev.type === "tool") reply.parts.push({ kind: "tool", name: ev.name, detail: ev.detail, output: "", done: false });
+        else if (ev.type === "tool_result") {
+          const t = [...reply.parts].reverse().find((p) => p.kind === "tool" && !p.done);
+          if (t) Object.assign(t, { output: ev.output, done: true, seconds: ev.seconds });
+        } else if (ev.type === "done") {
+          Object.assign(reply, { error: ev.error, tokens: ev.tokens, seconds: ev.seconds });
+          if (ev.text) {   // the complete final answer (streamed deltas lose some line breaks)
+            const last = reply.parts.at(-1);
+            if (last && last.kind === "text") last.text = ev.text;
+            else reply.parts.push({ kind: "text", text: ev.text });
+          }
+          live.outerHTML = messageHtml(reply, false);
+          live = null;
+          continue;
         }
-        scroll();
+        redraw();
       }
     }
+    if (live) live.outerHTML = messageHtml({ ...reply, error: reply.error || "the connection ended early" }, false);
   } catch (e) {
-    live.outerHTML = messageHtml({ ...reply, error: e.message });
+    if (live) live.outerHTML = messageHtml({ ...reply, error: e.message }, false);
   } finally {
     sending = false;
     $("#btn-send").disabled = false;
@@ -316,6 +376,9 @@ async function send(text) {
 
 $("#messages").dataset.empty = $("#messages").innerHTML;
 $("#btn-new-chat").onclick = newChat;
+$("#btn-terminal").onclick = async () => {
+  try { toast((await api("/api/terminal", { chat_id: chatId })).message); } catch (e) { toast(e.message, true); }
+};
 $("#btn-stop").onclick = () => api("/api/chat/stop", {}).catch((e) => toast(e.message, true));
 $("#chat-form").onsubmit = (ev) => {
   ev.preventDefault();

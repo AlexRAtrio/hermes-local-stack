@@ -65,6 +65,7 @@ print("PID 4242", flush=True)
 print("Session: local-abc")
 for ev in [{"type": "tool_use", "name": "terminal", "input": {"command": "python3 -c 'print(1+1)'"}},
            {"type": "tool_result", "output": "2"},
+           {"type": "reasoning", "text": "The user "}, {"type": "reasoning", "text": "wants an echo."},
            {"type": "text", "text": "You said: "}, {"type": "text", "text": msg}]:
     print(json.dumps(ev), flush=True)
 resumed = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -89,15 +90,24 @@ def test_chat_turns_stream_and_resume(tmp_path):
     store = backend.ChatStore(tmp_path / "chats")
     runner = FakeRunner(store, script)
     events = list(runner.turn(None, "hello"))
-    assert [e["type"] for e in events] == ["chat", "tool", "tool_result", "text", "text", "done"]
+    assert [e["type"] for e in events] == ["chat", "tool", "tool_result", "reasoning", "reasoning", "text", "text", "done"]
     assert events[-1]["text"] == "You said: hello" and not events[-1]["error"]
     chat_id = events[0]["id"]
     chat = store.get(chat_id)
     assert chat["hermes_session"] == "local-abc"
-    assert chat["messages"][1]["tools"][0]["output"] == "2"
+    parts = chat["messages"][1]["parts"]
+    assert [p["kind"] for p in parts] == ["tool", "reasoning", "text"]   # in order, deltas merged
+    assert parts[0]["output"] == "2" and parts[0]["done"]
+    assert parts[1]["text"] == "The user wants an echo." and parts[2]["text"] == "You said: hello"
     list(runner.turn(chat_id, "again"))
     assert runner.resumes == ["", "local-abc"]
     assert len(store.get(chat_id)["messages"]) == 4
+
+
+def test_command_forwards_reasoning():
+    cmd = backend.ChatRunner(None).command("local-abc")
+    assert "--source tui" in cmd[cmd.index("-c") + 1] and cmd[-2] == backend.REASONING_PATCH and cmd[-1] == "local-abc"
+    compile(backend.REASONING_PATCH, "patch", "exec")
 
 
 def test_http_guards():

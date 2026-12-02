@@ -65,6 +65,8 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 8px; }
 .chat-layout { display: grid; grid-template-columns: 230px 1fr; gap: 16px; height: calc(100vh - 100px); }
 .chat-list { overflow-y: auto; }
 .chat-list #chats { margin-top: 10px; }
+.chat-list #btn-terminal { margin-top: 8px; }
+.chat-list > p { margin: 4px 2px 0; }
 .chat-item { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
 .chat-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-item:hover, .chat-item.active { background: var(--accent-soft); }
@@ -79,7 +81,7 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 8px; }
 .msg .meta { color: var(--muted); font-size: 11px; margin-top: 6px; }
 .msg pre { margin: 6px 0; } .msg .li { display: block; padding-left: 6px; } .msg .h { display: block; margin-top: 4px; }
 .msg a { color: var(--accent); }
-.tool { margin-bottom: 6px; font-size: 12.5px; } .tool summary { margin: 0; color: var(--text); }
+
 .tool pre { max-height: 240px; overflow: auto; }
 .thinking { color: var(--muted); animation: pulse 1.4s infinite; }
 @keyframes pulse { 50% { opacity: .4; } }
@@ -87,3 +89,11 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 8px; }
 #chat-form textarea { flex: 1; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--bg); color: var(--text); resize: vertical; }
 #chat-form .col { display: flex; flex-direction: column; gap: 6px; }
+.step { margin: 4px 0; font-size: 12.5px; }
+.step summary { margin: 0; color: var(--text); }
+.thinking-block summary { color: var(--muted); }
+.reasoning { white-space: pre-wrap; color: var(--muted); font-size: 12.5px; border-left: 3px solid var(--line);
+  padding: 4px 0 4px 10px; margin: 4px 0 6px; max-height: 320px; overflow-y: auto; }
+.running { color: var(--accent); animation: pulse 1.4s infinite; }
+.msg .body { margin: 4px 0; }
+#chat-tools { display: flex; gap: 8px; margin-top: 8px; }

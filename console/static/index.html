@@ -48,6 +48,8 @@
   <div class="chat-layout">
     <aside class="chat-list">
       <button id="btn-new-chat" class="primary wide">New chat</button>
+      <button id="btn-terminal" class="wide" title="Hermes's own interactive session in a terminal window: live thinking and tool output, slash commands, and it asks you before risky commands instead of refusing them">Open in terminal</button>
+      <p class="muted small">Opens Hermes's own terminal session; with a chat selected, it continues that chat.</p>
       <div id="chats"></div>
     </aside>
     <div class="chat-main">
@@ -129,7 +131,9 @@
         <i>use Hermes</i> for web research or a small code job. Claude sends a short brief through the
         <b>hermes-delegate</b> connector and gets back only the answer, which saves its usage. Claude also
         delegates on its own when a task fits (see <b>Savings</b>).</td></tr>
-      <tr><th>Chat here</th><td>The <b>Chat</b> tab: talk to Hermes with no Claude involved.</td></tr>
+      <tr><th>Chat here</th><td>The <b>Chat</b> tab: talk to Hermes with no Claude involved, seeing its thinking and
+        tool calls as they happen. <b>Open in terminal</b> there opens Hermes's own interactive session (it asks you
+        before risky commands, which the Chat tab refuses), continuing the selected chat.</td></tr>
       <tr><th>In a terminal</th><td><code>hermes</code> opens Hermes's own interactive session inside the
         container (slash commands, <code>/new</code>, <code>/compress</code>, <code>/help</code>).</td></tr>
       <tr><th>Run code</th><td>Ask in plain words. Hermes has Python with <code>pip install</code>, Node with

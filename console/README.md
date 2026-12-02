@@ -6,7 +6,7 @@ directly**, without Claude in between. Part of [local-ai-stack](https://github.c
 | tab | what it does |
 |---|---|
 | **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load / unload the model. Last delegated tasks. |
-| **Chat** | Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Streams text and tool calls, keeps conversations (each one resumes its Hermes session), Stop button. |
+| **Chat** | Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
 | **Model** | The Ollama models already downloaded, and a one-click switch of the model behind Hermes (see below). |
 | **Savings** | Claude tokens saved by delegating, with the per-task table (from `usage.py --json` in hermes-delegate). |
 | **Guide** | What you can do, what you can change and where, how the parts fit together. |
@@ -43,6 +43,20 @@ and a 64K context. Switching:
    desktop icon follow;
 4. unloads the old model and restarts hermes-box, so the connector instructions Claude reads name the new
    model. If a delegated task is running it asks first, since the restart would cut it.
+
+## How chat works
+
+Each message runs `hermes chat --query-file - --oneshot --format stream-json --resume <session>` in the
+container as the `hermes` user. Two details:
+
+- **Thinking.** Hermes's stream-json output leaves reasoning out, and the agent runs in Hermes's gateway, which
+  publishes reasoning only for sessions shown in its own UI. So the console starts chats with `--source tui`
+  and runs Hermes through a ten-line wrapper (`REASONING_PATCH` in [backend.py](backend.py)) that forwards the
+  gateway's `reasoning.delta` events. Hermes itself is unchanged; if an update renames what the wrapper hooks,
+  chat still works, just without thinking.
+- **No approvals in one-shot mode.** With nobody to approve, Hermes refuses commands it rates as dangerous
+  (`python3 -c ...`, `execute_code`) and works around them, e.g. by writing a script file and running it.
+  In **Open in terminal** it asks you instead.
 
 ## Security
 
