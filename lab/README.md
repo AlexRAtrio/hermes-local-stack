@@ -92,6 +92,41 @@ Models run one after another (they don't fit in memory together) and each one is
 unloaded when it's done. The report path is printed at the end. The first-token time
 includes loading the model into memory.
 
+### bench: Ollama vs llama.cpp
+
+`bench.py` sends the same requests to any OpenAI-compatible server and records time to first token
+(TTFT) and generation speed in `runs/bench.jsonl`. Four scenarios: a short prompt, a cold ~7.6K-token
+agent-style prompt (instructions plus tool schemas, like Hermes's), a new chat with the same
+instructions, and a follow-up.
+
+`llamacpp.ps1` runs llama.cpp's `llama-server` on the model file Ollama already has, using the
+`llama-server.exe` that ships inside Ollama. Nothing is downloaded. Only one of the two servers can
+have the model loaded at a time, so unload it from Ollama first (hermes-console → Overview → Unload).
+
+```powershell
+.\llamacpp.ps1 -Extra '-ub','2048'        # terminal 1: llama.cpp on port 8090 (Ctrl+C to stop)
+python bench.py llamacpp --label "llama.cpp -ub 2048"
+# stop it, load the model in Ollama again, then:
+python bench.py ollama
+python bench.py --report
+```
+
+Results for qwen3.6 35B-A3B on this laptop, 3 Dec 2026 (TTFT in seconds / generation in tokens/s):
+
+| scenario | Ollama | llama.cpp, Ollama-like flags | llama.cpp `-ub 2048` |
+|---|---|---|---|
+| short | 3.3 / 41 | 2.7 / 44 | 3.5 / 36 |
+| cold 7.6K prompt | 28.4 / 43 | 39.2 / 42 * | **23.1** / 44 |
+| new chat, same instructions | 4.2 / 32 | 3.8 / 38 | 2.4 / 36 |
+| follow-up | 2.5 / 31 | 2.7 / 43 | 2.7 / 40 |
+
+\* first long request after loading, while the weights were still being read from disk.
+
+Both servers run the same llama.cpp engine, so they're within noise of each other, with one
+exception. A bigger batch (`-ub 2048`; Ollama uses 512) reads long prompts about 20% faster.
+Both servers reuse the cached instructions when a new chat starts, so a new chat costs seconds,
+not a full re-read.
+
 ### tests
 
 ```powershell

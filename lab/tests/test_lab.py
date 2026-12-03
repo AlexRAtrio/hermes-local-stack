@@ -94,3 +94,23 @@ def test_system_presets_and_literal_text():
     assert lab.resolve_system(CFG, "concise") == CFG["system_presets"]["concise"]
     assert lab.resolve_system(CFG, "Talk like a pirate.") == "Talk like a pirate."
     assert lab.resolve_system(CFG, None) == CFG["system_presets"]["neutral"]
+
+
+def test_bench_prompt_is_stable_after_the_nonce():
+    import bench
+    a, b = bench.agent_system_prompt("aaaaaa"), bench.agent_system_prompt("bbbbbb")
+    assert a != b and a.replace("aaaaaa", "bbbbbb") == b
+    assert len(a) > 25_000          # big enough to look like an agent's instructions (~7K tokens)
+
+
+def test_bench_stream_parses_sse(monkeypatch):
+    import io
+    import bench
+    sse = b"".join(b"data: " + line.encode() + b"\n\n" for line in [
+        '{"choices":[{"delta":{"reasoning_content":"hm"}}]}',
+        '{"choices":[{"delta":{"content":"Hi"}}]}',
+        '{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":2},"timings":{"prompt_n":3}}',
+    ]) + b"data: [DONE]\n\n"
+    monkeypatch.setattr(bench.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(sse))
+    r = bench.stream("http://x/v1", "m", [], 10)
+    assert r["reply"] == "Hi" and r["prompt_tokens"] == 12 and r["prompt_processed"] == 3 and r["out_tokens"] == 2

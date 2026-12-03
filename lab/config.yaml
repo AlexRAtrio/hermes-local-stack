@@ -38,3 +38,13 @@ system_presets:
   concise: >-
     Answer in as few words as possible. No preamble, no summary, no caveats
     unless they change the answer.
+
+# bench.py: the same model behind different OpenAI-compatible servers.
+# llamacpp is started by llamacpp.ps1 (llama.cpp's llama-server on the model file Ollama already has).
+bench_servers:
+  ollama:
+    url: http://localhost:11434/v1
+    model: qwen3.6-agent           # qwen3.6:35b-a3b with a 64K context, as Hermes uses it
+  llamacpp:
+    url: http://localhost:8090/v1
+    model: qwen3.6-35b-a3b         # llama-server serves one model and ignores the name
