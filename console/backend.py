@@ -285,12 +285,133 @@ def usage(days: float | None = None) -> dict:
     args = ["/app/.venv/bin/python", "/app/usage.py", "--json"] + (["--days", str(days)] if days else [])
     out = json.loads(dexec(*args, timeout=30))
     s = out["summary"]
-    cc = claude_code_usage(time.time() - days * 86400 if days else 0, s.get("cached_weight", CACHED_WEIGHT))
-    if cc["weighted"]:
-        cc["pct_low"] = round(100 * s["saved_low"] / cc["weighted"], 2)
-        cc["pct_high"] = round(100 * s["saved_high"] / cc["weighted"], 2)
-    out["claude_code"] = cc
+    since = time.time() - days * 86400 if days else 0
+    weight = s.get("cached_weight", CACHED_WEIGHT)
+    cc, ai = claude_code_usage(since, weight), claude_ai_usage(since, weight)
+    total = cc["weighted"] + ai["weighted"]
+    out["claude"] = {"code": cc, "ai": ai, "weighted": total,
+                     "since": min([t for t in (cc["since"], _day_ts(ai.get("first_in_range"))) if t] or [None]),
+                     "pct_low": round(100 * s["saved_low"] / total, 2) if total else None,
+                     "pct_high": round(100 * s["saved_high"] / total, 2) if total else None}
     return out
+
+
+def _day_ts(day: str | None) -> float | None:
+    from datetime import datetime
+    return datetime.strptime(day, "%Y-%m-%d").timestamp() if day else None
+
+
+# ------------------------------------------------------------------ claude.ai usage, from a data export
+# claude.ai → Settings → Privacy → Export data emails a zip with conversations.json: every message's text,
+# thinking, tool calls and tool results, but no token counts. They're estimated like Hermes's tasks in
+# usage.py: what's new is read once, and at every model call the conversation so far is re-read from
+# cache (a tenth). Only daily totals are kept (data/claude_ai_usage.json), never the conversations.
+CLAUDE_AI_FILE = Path(__file__).resolve().parent / "data" / "claude_ai_usage.json"
+CLAUDE_AI_SYSTEM = 10_000   # assumed: claude.ai's instructions + tool definitions, read at every model call
+
+
+def _ai_text(value) -> str:
+    """All the text in an export content value (strings, blocks, nested lists, tool inputs)."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "".join(_ai_text(v) for v in value)
+    if isinstance(value, dict):
+        if "input" in value and value.get("type") == "tool_use":
+            return json.dumps(value["input"], ensure_ascii=False)
+        return "".join(_ai_text(value.get(k)) for k in ("text", "thinking", "content", "extracted_content"))
+    return ""
+
+
+def _ai_tok(text: str) -> int:
+    return round(len(text) / 4)
+
+
+def _ai_day(stamp: str | None) -> str | None:
+    return stamp[:10] if isinstance(stamp, str) and len(stamp) >= 10 else None
+
+
+def claude_ai_conversation(messages: list[dict]) -> dict:
+    """{day: [new, reread, output, calls]} for one exported conversation."""
+    days: dict[str, list[int]] = {}
+    seen = pending = 0
+    day = None
+
+    def call():
+        nonlocal seen, pending
+        d = days.setdefault(day or "unknown", [0, 0, 0, 0])
+        d[0] += pending + (CLAUDE_AI_SYSTEM if seen == 0 else 0)
+        d[1] += seen
+        seen += pending + (CLAUDE_AI_SYSTEM if seen == 0 else 0)
+        pending = 0
+        d[3] += 1
+
+    for m in sorted(messages, key=lambda m: m.get("created_at") or ""):
+        day = _ai_day(m.get("created_at")) or day
+        blocks = m.get("content") or [{"type": "text", "text": m.get("text", "")}]
+        if m.get("sender") == "human":
+            pending += _ai_tok(_ai_text(blocks) + _ai_text(m.get("attachments")))
+            continue
+        call()
+        for b in blocks:
+            n = _ai_tok(_ai_text(b))
+            if isinstance(b, dict) and b.get("type") == "tool_result":
+                pending += n
+                call()          # the model reads the tool's result in another call
+            else:
+                days[day or "unknown"][2] += n
+                pending += n    # what it wrote is re-read at the next call
+    return days
+
+
+def import_claude_ai(path: Path) -> dict:
+    """Read a claude.ai export (the zip, or conversations.json) and keep only daily token estimates."""
+    import zipfile
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                names = [n for n in z.namelist() if n.rsplit("/", 1)[-1] == "conversations.json"]
+                if not names:
+                    raise Error("no conversations.json in that zip: is it the claude.ai data export?")
+                conversations = json.loads(z.read(names[0]).decode("utf-8"))
+        else:
+            conversations = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError, zipfile.BadZipFile) as e:
+        raise Error(f"couldn't read the export: {e}") from None
+    if not isinstance(conversations, list):
+        raise Error("unexpected format: conversations.json should be a list of conversations")
+    days: dict[str, list[int]] = {}
+    for c in conversations:
+        for d, v in claude_ai_conversation((c or {}).get("chat_messages") or []).items():
+            t = days.setdefault(d, [0, 0, 0, 0])
+            for i in range(4):
+                t[i] += v[i]
+    dated = sorted(d for d in days if d != "unknown")
+    data = {"imported_at": time.time(), "conversations": len(conversations), "first": dated[0] if dated else None,
+            "last": dated[-1] if dated else None, "system_tokens": CLAUDE_AI_SYSTEM, "days": days}
+    CLAUDE_AI_FILE.parent.mkdir(exist_ok=True)
+    CLAUDE_AI_FILE.write_text(json.dumps(data), encoding="utf-8")
+    return claude_ai_usage() | {"message": f"Imported {len(conversations)} claude.ai conversations"
+                                           + (f" ({dated[0]} to {dated[-1]})" if dated else "") + "."}
+
+
+def claude_ai_usage(since: float = 0, cached_weight: float | None = None) -> dict:
+    cached_weight = CACHED_WEIGHT if cached_weight is None else cached_weight
+    try:
+        data = json.loads(CLAUDE_AI_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"imported": False, "weighted": 0}
+    from datetime import datetime
+    first_day = datetime.fromtimestamp(since).strftime("%Y-%m-%d") if since else ""
+    in_range = sorted(d for d in data["days"] if d != "unknown" and d >= first_day)
+    rows = [data["days"][d] for d in in_range]
+    new, reread, out, calls = (sum(r[i] for r in rows) for i in range(4))
+    return {"imported": True, "conversations": data["conversations"], "first": data["first"], "last": data["last"],
+            "first_in_range": in_range[0] if in_range else None,
+            "imported_at": data["imported_at"], "calls": calls, "new": new, "reread": reread, "output": out,
+            "weighted": round(new + out + reread * cached_weight)}
 
 
 # Claude Code writes every exchange, with its token counts, to ~/.claude/projects/*/*.jsonl. claude.ai

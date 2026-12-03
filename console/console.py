@@ -174,6 +174,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok() or not self._key_ok():
             return
+        if self.path == "/api/claude-ai/import":
+            return self._import_claude_ai()
         length = min(int(self.headers.get("Content-Length") or 0), 200_000)
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
@@ -182,6 +184,26 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/chat":
             return self._chat(body)
         self._api(lambda: api_post(self.path, body, self.remote))
+
+    def _import_claude_ai(self) -> None:
+        """The claude.ai export file, sent as the raw request body. Kept only until it's been read."""
+        import tempfile
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 4 << 30:
+            return self._send(400, {"error": "send the export file (zip or conversations.json, up to 4 GB)"})
+        fd, name = tempfile.mkstemp(suffix=".claude-export")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                left = length
+                while left:
+                    chunk = self.rfile.read(min(left, 1 << 20))
+                    if not chunk:
+                        return self._send(400, {"error": "upload cut short"})
+                    f.write(chunk)
+                    left -= len(chunk)
+            self._api(lambda: backend.import_claude_ai(Path(name)))
+        finally:
+            os.unlink(name)
 
     def _api(self, fn) -> None:
         try:

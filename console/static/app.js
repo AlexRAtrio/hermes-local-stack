@@ -123,23 +123,46 @@ async function loadSavings() {
   const days = $("#days").value;
   try {
     const u = await api("/api/usage" + (days ? "?days=" + days : ""));
-    const s = u.summary, cc = u.claude_code || {};
+    const s = u.summary, c = u.claude, ai = c.ai;
     const pct = (v) => (v < 0.1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : Math.round(v)) + "%";
+    const parts = [c.code.weighted && `Claude Code ${num(c.code.weighted)}`, ai.weighted && `claude.ai ${num(ai.weighted)}`]
+      .filter(Boolean).join(" + ");
     $("#savings-summary").innerHTML = [
       card("Saved, estimated", `${num(s.saved_low)} – ${num(s.saved_high)}`, "Claude tokens", "ok"),
-      card("Share of your Claude usage", cc.weighted ? `${pct(cc.pct_low)} – ${pct(cc.pct_high)}` : "–",
-        cc.weighted ? `of ${num(cc.weighted)} Claude Code tokens since ${new Date(cc.since * 1000).toLocaleDateString()}`
-          : "no Claude Code usage found for this period", "ok"),
+      card("Share of your Claude usage", c.weighted ? `${pct(c.pct_low)} – ${pct(c.pct_high)}` : "–",
+        c.weighted ? `of ${num(c.weighted)} tokens since ${new Date(c.since * 1000).toLocaleDateString()} (${parts})`
+          : "no Claude usage found for this period", "ok"),
       card("Claude actually used", num(s.claude_used), `tokens, ${s.counted} task${s.counted === 1 ? "" : "s"} counted`),
       card("Claude doing it directly", `${num(s.direct_low)} – ${num(s.direct_high)}`, "tokens, estimated"),
       card("Tasks", num(s.tasks), s.tasks - s.counted ? `${s.tasks - s.counted} failed, unfinished or untracked` : "all counted"),
     ].join("");
     $("#savings-table").innerHTML = taskTable(u.recent, true);
+    $("#claude-ai-status").innerHTML = ai.imported
+      ? `Included: export with ${num(ai.conversations)} conversation${ai.conversations === 1 ? "" : "s"}, ${esc(ai.first || "?")} to ${esc(ai.last || "?")}
+         (imported ${new Date(ai.imported_at * 1000).toLocaleDateString()}). Anything after ${esc(ai.last || "then")} isn't
+         counted until you import a newer export.`
+      : "Not included yet: only Claude Code is counted.";
   } catch (e) {
     $("#savings-summary").innerHTML = card("Error", "–", esc(e.message), "bad");
   }
 }
 $("#days").onchange = loadSavings;
+$("#claude-ai-file").onchange = async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = "";
+  if (!file) return;
+  $("#claude-ai-status").textContent = `Reading ${file.name} (${(file.size / 1e6).toFixed(1)} MB)…`;
+  try {
+    const r = await fetch("/api/claude-ai/import", { method: "POST", body: file,
+      headers: { "X-Console-Key": KEY, "Content-Type": "application/octet-stream" } });
+    const data = await r.json().catch(() => ({ error: r.statusText }));
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    toast(data.message);
+    loadSavings();
+  } catch (e) {
+    $("#claude-ai-status").textContent = "Import failed: " + e.message;
+  }
+};
 loaders.savings = loadSavings;
 
 // ------------------------------------------------------------------ model

@@ -37,6 +37,9 @@ h2 { font-size: 15px; margin: 0 0 6px; }
 button, select { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line);
   background: var(--panel); color: var(--text); cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
+label.btn { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); cursor: pointer;
+  background: var(--panel); color: var(--text); }
+label.btn:hover { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.wide { width: 100%; }

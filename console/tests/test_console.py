@@ -165,3 +165,48 @@ def test_claude_code_usage_dedupes_and_filters(tmp_path, monkeypatch):
     from datetime import datetime, timezone
     recent = backend.claude_code_usage(datetime(2026, 3, 1, tzinfo=timezone.utc).timestamp())
     assert recent["messages"] == 1 and recent["weighted"] == 1 + 2 + 5
+
+
+EXPORT = [{"uuid": "c1", "chat_messages": [
+    {"sender": "human", "created_at": "2026-11-30T10:00:00Z", "text": "h" * 400,
+     "content": [{"type": "text", "text": "h" * 400}], "attachments": [{"extracted_content": "f" * 4000}]},
+    {"sender": "assistant", "created_at": "2026-11-30T10:00:05Z", "content": [
+        {"type": "thinking", "thinking": "t" * 400},
+        {"type": "tool_use", "name": "web_search", "input": {"query": "x"}},
+        {"type": "tool_result", "content": [{"type": "text", "text": "r" * 8000}]},
+        {"type": "text", "text": "a" * 800}]},
+    {"sender": "human", "created_at": "2026-12-01T09:00:00Z", "text": "h" * 400},  # no content: falls back to text
+    {"sender": "assistant", "created_at": "2026-12-01T09:00:03Z", "content": [{"type": "text", "text": "a" * 400}]}]}]
+
+
+def test_claude_ai_export_estimate(tmp_path, monkeypatch):
+    import zipfile
+    S = backend.CLAUDE_AI_SYSTEM
+    days = backend.claude_ai_conversation(EXPORT[0]["chat_messages"])
+    tool_input = backend._ai_tok(json.dumps({"query": "x"}))
+    # 30 Nov: call 1 reads system + 1100 (message + file) new; call 2 (after the tool result) reads
+    # 100 thinking + tool call + 2000 result new and re-reads system + 1100.
+    assert days["2026-11-30"] == [S + 1100 + 100 + tool_input + 2000, S + 1100, 100 + tool_input + 200, 2]
+    seen = S + 1100 + 100 + tool_input + 2000      # the 200-token answer is first read at the next call
+    assert days["2026-12-01"] == [200 + 100, seen, 100, 1]
+
+    monkeypatch.setattr(backend, "CLAUDE_AI_FILE", tmp_path / "data" / "claude_ai_usage.json")
+    export = tmp_path / "data-2026-12-03.zip"
+    with zipfile.ZipFile(export, "w") as z:
+        z.writestr("conversations.json", json.dumps(EXPORT))
+        z.writestr("users.json", "[]")
+    r = backend.import_claude_ai(export)
+    assert r["conversations"] == 1 and r["first"] == "2026-11-30" and r["last"] == "2026-12-01"
+    assert "conversations" not in backend.CLAUDE_AI_FILE.read_text(encoding="utf-8").split('"days"')[1]
+    assert "hhhh" not in backend.CLAUDE_AI_FILE.read_text(encoding="utf-8")      # no message text kept
+    from datetime import datetime
+    dec = backend.claude_ai_usage(datetime(2026, 12, 1).timestamp())
+    assert dec["calls"] == 1 and dec["weighted"] == round(300 + 100 + seen * 0.1)
+    bad = tmp_path / "x.zip"
+    with zipfile.ZipFile(bad, "w") as z:
+        z.writestr("other.json", "[]")
+    try:
+        backend.import_claude_ai(bad)
+        raise AssertionError("should refuse")
+    except backend.Error as e:
+        assert "conversations.json" in str(e)

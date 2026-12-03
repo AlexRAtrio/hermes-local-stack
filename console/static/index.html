@@ -118,11 +118,26 @@
         about a tenth (low end), or not (high end). Not counted: ~1K tokens of connector tool descriptions per
         Claude conversation, and Claude's own conversation it would re-read at each extra step, so the estimate
         leans low. Chats on this page bypass Claude entirely and aren't counted.</p>
-      <p><b>Share of your Claude usage</b> compares the tokens saved with what Claude Code used on this laptop
-        in the same period (from its local session logs; cache re-reads count a tenth, as above). claude.ai
-        chats aren't stored on this laptop, so they're not in the total. If you mostly use claude.ai, the real
-        share is smaller than shown.</p>
+      <p><b>Share of your Claude usage</b> compares the tokens saved with what you used in the same period,
+        counted the same way (cache re-reads at a tenth). <b>Claude Code</b> is measured from its local session
+        logs on this laptop. <b>claude.ai</b> comes from a data export you import below. The export has the text
+        of every message but no token counts, so they're estimated as above: each new message, file, thought
+        and tool result read once, the conversation so far re-read at every model call, plus an assumed ~10K
+        tokens of claude.ai's own instructions and tools per conversation. Hidden parts such as web pages
+        Claude read may be missing from the export, so it leans low.</p>
     </details>
+  </div>
+  <div class="card">
+    <div class="row space">
+      <h2>claude.ai chats</h2>
+      <label class="btn">Import claude.ai export…
+        <input type="file" id="claude-ai-file" accept=".zip,.json" hidden></label>
+    </div>
+    <p id="claude-ai-status" class="muted">Checking…</p>
+    <p class="muted small">On claude.ai: <b>Settings → Privacy → Export data</b>. You get an email with a
+      download link to a zip; pick that zip here. The console keeps only daily token totals
+      (data/claude_ai_usage.json), never your conversations, and deletes the uploaded file right after
+      reading it. Import a newer export whenever you want the numbers updated.</p>
   </div>
   <div class="card">
     <h2>Tasks</h2>
