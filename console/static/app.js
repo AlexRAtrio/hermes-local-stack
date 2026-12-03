@@ -376,6 +376,10 @@ async function send(text) {
 
 $("#messages").dataset.empty = $("#messages").innerHTML;
 $("#btn-new-chat").onclick = newChat;
+if (!["127.0.0.1", "localhost"].includes(location.hostname)) {   // another device: the window would open on the laptop
+  $("#btn-terminal").hidden = true;
+  $("#btn-terminal").nextElementSibling.textContent = "Open in terminal works on the laptop itself.";
+}
 $("#btn-terminal").onclick = async () => {
   try { toast((await api("/api/terminal", { chat_id: chatId })).message); } catch (e) { toast(e.message, true); }
 };

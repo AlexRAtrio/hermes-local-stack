@@ -42,6 +42,16 @@ foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::Ge
     Write-Host "Created $lnk"
 }
 
+# Start the console (in the background, no browser) at logon, so your other devices can reach it through
+# Tailscale Serve even if you never click the icon here.
+$s = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Hermes Console (background).lnk'))
+$s.TargetPath = $pythonw
+$s.Arguments = "`"$(Join-Path $root 'console.py')`""
+$s.WorkingDirectory = $root
+$s.Description = 'Starts hermes-console in the background at logon'
+$s.Save()
+Write-Host "Created the logon entry (Startup folder)"
+
 $old = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Hermes model.lnk'
 if (Test-Path $old) { Remove-Item $old; Write-Host "Removed the old load/unload shortcut ($old)" }
 

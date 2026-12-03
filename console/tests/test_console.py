@@ -135,5 +135,15 @@ def test_http_guards():
         assert call("/api/chats/delete", {"X-Console-Key": console.KEY, "Origin": "https://evil.example"}, {})[0] == 403
         assert call("/static/../console.py")[0] == 404
         assert call("/api/chats", {"X-Console-Key": console.KEY})[0] == 200
+
+        # Through Tailscale Serve: only the owner's login, never a Funnel (public) request
+        console.REMOTE_HOSTS, console.OWNER = {"laptop.tail1.ts.net:8443"}, "me@example.com"
+        remote = {"Host": "laptop.tail1.ts.net:8443", "X-Console-Key": console.KEY}
+        assert call("/api/chats", {**remote, "Tailscale-User-Login": "me@example.com"})[0] == 200
+        assert call("/api/chats", remote)[0] == 403
+        assert call("/api/chats", {**remote, "Tailscale-User-Login": "someone@else.com"})[0] == 403
+        assert call("/api/chats", {**remote, "Tailscale-User-Login": "me@example.com", "Tailscale-Funnel-Request": "?1"})[0] == 403
+        assert call("/api/terminal", {**remote, "Tailscale-User-Login": "me@example.com",
+                                      "Origin": "https://laptop.tail1.ts.net:8443"}, {})[0] == 400   # laptop only
     finally:
         httpd.shutdown()

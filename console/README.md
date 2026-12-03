@@ -44,6 +44,33 @@ and a 64K context. Switching:
 4. unloads the old model and restarts hermes-box, so the connector instructions Claude reads name the new
    model. If a delegated task is running it asks first, since the restart would cut it.
 
+## From another computer or your phone
+
+Through **Tailscale Serve**, which is private to your Tailscale account (unlike Funnel, which Claude's connector
+uses and which is public): `https://your-pc.your-tailnet.ts.net:8443`. Set up on the laptop once:
+
+```powershell
+tailscale serve --bg --https=8443 http://127.0.0.1:8770    # tailnet only; survives reboots
+tailscale serve status                                     # 8443 must say "(tailnet only)", never "Funnel on"
+tailscale serve --https=8443 off                           # turn remote access off
+```
+
+The console starts at logon (Startup folder entry made by `make-shortcut.ps1`), so it's there even if nobody
+clicks the icon. Requests that arrive through Tailscale are accepted only when Tailscale says they come from the
+laptop owner's account (its `Tailscale-User-Login` header, which it strips from client requests), and never when
+they're Funnel (public) traffic. **Open in terminal** only works on the laptop itself.
+
+On another device: install Tailscale, sign in with the **same account** as the laptop, open the address above.
+
+- **Mac:** install Tailscale from the Mac App Store (or tailscale.com/download), open it from the menu bar,
+  Log in, allow the VPN configuration when macOS asks. Then open the address in any browser. Optional: Safari →
+  File → Add to Dock, for an app-like window.
+- **Android:** install Tailscale from Google Play, Sign in, accept the VPN request, and leave it connected. Open
+  the address in Chrome, then ⋮ → Add to Home screen (or Install app) for a Hermes icon.
+
+The laptop must be on, signed in and not asleep (keep-awake holds it awake while plugged in). If the page doesn't
+load: is Tailscale connected on both devices, with the same account (`tailscale status` on the laptop lists them)?
+
 ## How chat works
 
 Each message runs `hermes chat --query-file - --oneshot --format stream-json --resume <session>` in the

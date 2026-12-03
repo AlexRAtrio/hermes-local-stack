@@ -97,3 +97,19 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 8px; }
 .running { color: var(--accent); animation: pulse 1.4s infinite; }
 .msg .body { margin: 4px 0; }
 #chat-tools { display: flex; gap: 8px; margin-top: 8px; }
+
+/* phones and narrow windows */
+@media (max-width: 700px) {
+  header { flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; }
+  nav button { padding: 5px 8px; }
+  main { padding: 12px 10px 16px; }
+  .chat-layout { grid-template-columns: 1fr; height: auto; gap: 10px; }
+  .chat-list { max-height: 28vh; }
+  .chat-list > p { display: none; }
+  .chat-main { height: calc(100dvh - 150px); min-height: 420px; }
+  #messages { padding: 10px; }
+  .msg { max-width: 100%; }
+  table.kv th, table.kv td { display: block; width: auto; padding: 4px 0; }
+  table.data { display: block; overflow-x: auto; }
+  pre.diagram { font-size: 9px; }
+}
