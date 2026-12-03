@@ -19,12 +19,16 @@ services:
       # rates as risky (python3 -c, execute_code, ...): approve = run them in this sandbox, deny = refuse.
       # Interactive `hermes` sessions still ask. Applied to Hermes's config at every container start.
       HERMES_ONESHOT_APPROVALS: approve
+      # Shown to Hermes (in SOUL.md) so it can tell you where on Windows the files it saved are.
+      HERMES_DOWNLOADS_WINDOWS: ${HERMES_DOWNLOADS_DIR:-C:/src/hermes-work/downloads}
     ports:
       - "127.0.0.1:8765:8765"        # only this laptop; Tailscale Funnel forwards to it
     volumes:
       - hermes-data:/opt/data        # Hermes's home: config, Tavily key, memories, its workspace
       - delegate-data:/app/data      # task history and results (root-only)
-    # No Windows folders and no Docker socket are mounted.
+      # The one Windows folder Hermes can see: files it downloads or makes for you land here, and it can
+      # read what you put here. Nothing else on Windows is mounted, and no Docker socket.
+      - ${HERMES_DOWNLOADS_DIR:-C:/src/hermes-work/downloads}:/opt/data/downloads
     cap_add: [NET_ADMIN]             # firewall only; dropped before the server starts
     cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT]
     security_opt: ["no-new-privileges:true"]

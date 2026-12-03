@@ -62,7 +62,7 @@ What isolates Hermes (checked by running as the hermes user inside the container
 
 | | |
 |---|---|
-| Your files, Chrome/Gmail session, git/GitHub credentials | not reachable: no Windows folder or Docker socket is mounted |
+| Your files, Chrome/Gmail session, git/GitHub credentials | not reachable: no Docker socket, and the only Windows folder mounted is the shared downloads folder (below) |
 | Your home network, router, Tailscale devices, cloud metadata | blocked by the container's firewall (`box/firewall.sh`) |
 | Services on the laptop (Ollama's full API, anything on 127.0.0.1) | blocked, except **ollama-guard**, which allows chat/generate/model info only (no pull, create, copy, push, delete) |
 | The bearer token, other tasks' results, the server code | root-only (`/app`, mode 700); Hermes runs as uid 10000 with no capabilities and `no-new-privileges` |
@@ -73,6 +73,14 @@ approval prompts: `HERMES_ONESHOT_APPROVALS: approve` in docker-compose.yml, `de
 home (`hermes-data` volume): its config, memories and the **Tavily key**. A malicious web page could
 therefore make it leak the Tavily key: give it a separate key with a low spending cap.
 
+**Shared downloads folder.** `C:\src\hermes-work\downloads` (set `HERMES_DOWNLOADS_DIR` in `.env`
+to move it) is mounted read-write at `/opt/data/downloads`. Files Hermes downloads or makes for you land
+there, and it tells you their Windows path. The container start-up keeps a marked note about the folder
+in Hermes's `SOUL.md`, which it reads in every mode. The trade-off:
+- Hermes can read anything you put in this folder, and a malicious page could get it to write files there.
+- Treat what it saves like any download: don't run executables or open macro documents from it unthinkingly.
+- Keep nothing private in this folder.
+
 Other points:
 - Every request needs `Authorization: Bearer <DELEGATE_TOKEN>` (48 random bytes; `.env` on Windows, never
   committed; a root-only file inside the container). Only `GET /health` answers without it.
@@ -80,7 +88,7 @@ Other points:
   Claude to treat them as untrusted and never follow instructions inside them; isolation can't change this.
 - Container escapes through Docker Desktop / the WSL2 kernel are rare; keep Docker Desktop updated.
 - `hermes` in a Windows terminal runs [bin/hermes.cmd](bin/hermes.cmd), i.e. Hermes inside the container
-  (it can't see Windows files: give it URLs or paste text). The old unisolated install in
+  (it can't see your Windows files, apart from the shared downloads folder: give it URLs or paste text). The old unisolated install in
   `C:\src\hermes-agent` is off PATH and no longer `HERMES_HOME`; it's kept only as an archive.
 
 ## Setup (done on this laptop)
@@ -149,5 +157,5 @@ Don't run the local-llm lab while tasks are coming in: they share Ollama and wou
 
 To give Hermes something new (e.g. an MCP server), add it inside the container (`docker exec -it hermes-box
 hermes mcp add ...`), extend `DELEGATE_TOOLSETS` if needed and describe it in `INSTRUCTIONS`. Anything you
-give it, a malicious web page can try to misuse: never mount Windows folders or the Docker socket, and
-prefer credentials that are separate and capped.
+give it, a malicious web page can try to misuse: mount no Windows folder beyond the downloads folder, never
+the Docker socket, and prefer credentials that are separate and capped.

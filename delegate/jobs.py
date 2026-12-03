@@ -43,6 +43,8 @@ CODE_RULES = """\
   work; so do node and npm. Keep scripts small and finish within a few minutes.
 - Files you create stay in the sandbox: put everything the assistant needs (results, and the code
   when it asked for code) in your reply. For code you ran, show the command and its actual output.
+  Only when the task asks for a file for the user (a download, a generated file), save it in
+  /opt/data/downloads, which the user can open on their PC, and give its Windows path from your instructions.
 """
 
 
