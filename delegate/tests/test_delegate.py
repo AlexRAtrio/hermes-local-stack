@@ -53,6 +53,18 @@ def test_job_runs_and_records_tools(runner):
     assert "TASK:\nfind the answer" in (runner.dir / f"{job.id}.prompt.txt").read_text(encoding="utf-8")
 
 
+def test_prompt_ends_with_the_format_rule_and_unsourced_answers_are_flagged(runner, monkeypatch):
+    job = wait_for(runner.submit("find the answer in 2 lines"))
+    prompt = (runner.dir / f"{job.id}.prompt.txt").read_text(encoding="utf-8")
+    assert prompt.rstrip().endswith('"Gaps:" line (what you couldn\'t find or confirm, or "none").')
+    monkeypatch.setenv("DELEGATE_TOKEN", "x" * 40)
+    import server
+    view = server._view(job, 8000)                        # "Answer: 42" has no URL
+    assert "how_to_use" in view and "No source URLs" in view["warning"]
+    job.result = "42 [1]\nSources:\n1. https://example.com\nGaps: none"
+    assert "warning" not in server._view(job, 8000)
+
+
 def test_failure_is_reported(runner):
     job = wait_for(runner.submit("please FAIL"))
     assert job.status == "failed" and job.error == "something broke"

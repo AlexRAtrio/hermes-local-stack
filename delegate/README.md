@@ -37,10 +37,24 @@ Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
 | `list_tasks(limit=10)` | Recent tasks and their status |
 | `cancel_task(task_id)` | Stop a queued or running task |
 
-The server's instructions (`INSTRUCTIONS` in [server.py](server.py)) tell Claude **when** to delegate: web
-research that would take it many searches or long page reads, and small self-contained scripting jobs.
-Not quick questions, careful judgment, writing, serious coding, or anything that needs your files, accounts
-or Claude's other connectors. Saying "use Hermes for this" always delegates. A task takes 1–5 minutes.
+What Claude reads about Hermes is in [server.py](server.py) (`WHEN`, `BRIEF`, `TRUST`). It goes into the
+`delegate_task` description, because every client shows Claude that, and into the server instructions,
+which only some clients show. The guidance covers three things:
+
+- **When to delegate:** first choice for web search and retrieval, meaning several searches or long
+  pages/docs/PDFs at a URL turned into an answer, facts, a comparison or a summary; also small scripting
+  jobs. Not one-line answers, or anything that needs your files, accounts or Claude's other connectors.
+  Saying "use Hermes for this" always delegates.
+- **How to brief:** a complete brief, because Hermes sees nothing of the conversation. Pass URLs or search
+  terms, not long pasted text: pasted text costs Claude's output tokens.
+- **Afterwards:** Hermes's answer is the research. Claude doesn't redo it, and checks only what looks
+  fishy (unsourced, contradictory, stale, off-brief, high-stakes), with one targeted lookup. Every
+  finished result repeats this in `how_to_use`. An answer without any URL also gets a `warning`.
+
+Hermes must put a source URL next to each key fact and end with a `Gaps:` line. That way Claude can judge
+the answer at a glance instead of re-searching. The rule is repeated after the task (`FORMAT_REMINDER` in
+[jobs.py](jobs.py)), because the local model otherwise follows a task's "answer in 2 lines" over the rules
+above it. A task takes 1–5 minutes.
 
 ## Security
 
