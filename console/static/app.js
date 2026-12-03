@@ -248,11 +248,20 @@ function partsHtml(m, live) {
   }).join("");
 }
 
+function workingHtml(m) {
+  const secs = Math.round((Date.now() - (m.started || Date.now())) / 1000);
+  const note = !m.parts.length && secs >= 10
+    ? "<div class='muted small'>Reading the conversation and its ~10K tokens of instructions before it can think. "
+      + "On a new chat (or after the model reloads) this takes a minute or two on this laptop; follow-ups start much faster.</div>"
+    : "";
+  return `<div class='thinking'>Hermes is working… ${secs} s</div>${note}`;
+}
+
 function messageHtml(m, live) {
   if (m.role === "user") return `<div class="msg user">${md(m.text)}</div>`;
   const meta = [m.seconds ? `${Math.round(m.seconds)} s` : "", m.tokens?.total ? `${num(m.tokens.total)} tokens (local)` : ""].filter(Boolean).join(" · ");
   return `<div class="msg hermes${live ? " live" : ""}">${partsHtml(m, live)}
-    ${live ? "<div class='thinking'>Hermes is working…</div>" : ""}
+    ${live ? workingHtml(m) : ""}
     ${m.error ? `<div class="err">${esc(m.error)}</div>` : ""}${meta ? `<div class="meta">${meta}</div>` : ""}</div>`;
 }
 
@@ -295,7 +304,7 @@ async function send(text) {
   $("#btn-stop").hidden = false;
   $(".empty", $("#messages"))?.remove();
   $("#messages").insertAdjacentHTML("beforeend", messageHtml({ role: "user", text }));
-  const reply = { role: "hermes", text: "", parts: [] };
+  const reply = { role: "hermes", text: "", parts: [], started: Date.now() };
   $("#messages").insertAdjacentHTML("beforeend", messageHtml(reply, true));
   let live = $("#messages .live");
   const scroll = () => ($("#messages").scrollTop = $("#messages").scrollHeight);
@@ -323,6 +332,7 @@ async function send(text) {
     else reply.parts.push({ kind, text });
   };
   scroll();
+  const ticker = setInterval(redraw, 1000);   // keeps the elapsed time moving while nothing streams
   try {
     const r = await fetch("/api/chat", {
       method: "POST", headers: { "X-Console-Key": KEY, "Content-Type": "application/json" },
@@ -367,6 +377,7 @@ async function send(text) {
   } catch (e) {
     if (live) live.outerHTML = messageHtml({ ...reply, error: e.message }, false);
   } finally {
+    clearInterval(ticker);
     sending = false;
     $("#btn-send").disabled = false;
     $("#btn-stop").hidden = true;
