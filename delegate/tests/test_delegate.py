@@ -147,3 +147,25 @@ def test_bearer_auth_blocks_missing_and_wrong_tokens(monkeypatch):
     assert asyncio.run(request("/health", method="GET")) == 200
     assert asyncio.run(request("/mcp", token="x" * 40)) == 200
     assert calls == ["/mcp"]
+
+
+def test_usage_replays_steps_with_cached_rereads(tmp_path):
+    import sqlite3
+    import usage
+    msgs = [("user", "b" * 4000),                       # brief + task: already in Claude's conversation
+            ("assistant", "q" * 400),                   # call 1 reads nothing new
+            ("tool", "p" * 40000),                      # page: 10,000 tokens
+            ("assistant", "q" * 400),                   # call 2: new = 100 (call) + 10,000 (page)
+            ("tool", "p" * 20000),                      # 5,000
+            ("assistant", "a" * 400)]                   # call 3: new 5,100, re-read 10,100
+    r = usage.replay(msgs, output_tokens=500, final_answer="a" * 400)
+    assert r == {"new": 15_200 + 400, "reread": 10_100}  # written = 500 output - 100 final answer
+    db = sqlite3.connect(tmp_path / "state.db")
+    db.execute("CREATE TABLE messages (session_id, role, content, tool_calls)")
+    db.executemany("INSERT INTO messages VALUES ('s1', ?, ?, NULL)", msgs)
+    db.commit()
+    job = {"id": "j", "status": "done", "claude_chars": 2000, "hermes_session": "s1",
+           "hermes_tokens": {"output": 500}, "result": "a" * 400, "research_chars": 999}
+    e = usage.estimate(job, usage.open_db(tmp_path / "state.db"))
+    assert e == {"used": 500, "low": 15_600 + 1_010, "high": 15_600 + 10_100, "replayed": True}
+    assert usage.estimate({**job, "hermes_session": "gone"}, None)["low"] == 250     # fallback: recorded text
