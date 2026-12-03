@@ -147,3 +147,21 @@ def test_http_guards():
                                       "Origin": "https://laptop.tail1.ts.net:8443"}, {})[0] == 400   # laptop only
     finally:
         httpd.shutdown()
+
+
+def test_claude_code_usage_dedupes_and_filters(tmp_path, monkeypatch):
+    proj = tmp_path / "projects" / "p"
+    proj.mkdir(parents=True)
+    def line(mid, ts, **u):
+        return json.dumps({"timestamp": ts, "requestId": "r" + mid, "message": {"id": mid, "usage": u}})
+    a = line("m1", "2026-01-01T10:00:00Z", input_tokens=10, cache_creation_input_tokens=100,
+             cache_read_input_tokens=1000, output_tokens=5)
+    b = line("m2", "2026-06-01T10:00:00.000Z", input_tokens=1, cache_read_input_tokens=50, output_tokens=2)
+    (proj / "s1.jsonl").write_text(a + "\nnot json\n" + b + "\n", encoding="utf-8")
+    (proj / "s2.jsonl").write_text(a + "\n", encoding="utf-8")        # a resumed session repeats m1
+    monkeypatch.setattr(backend, "CLAUDE_PROJECTS", tmp_path / "projects")
+    everything = backend.claude_code_usage()
+    assert everything["messages"] == 2 and everything["weighted"] == 10 + 100 + 5 + 100 + 1 + 2 + 5
+    from datetime import datetime, timezone
+    recent = backend.claude_code_usage(datetime(2026, 3, 1, tzinfo=timezone.utc).timestamp())
+    assert recent["messages"] == 1 and recent["weighted"] == 1 + 2 + 5

@@ -283,7 +283,63 @@ def restart_helper() -> None:
 
 def usage(days: float | None = None) -> dict:
     args = ["/app/.venv/bin/python", "/app/usage.py", "--json"] + (["--days", str(days)] if days else [])
-    return json.loads(dexec(*args, timeout=30))
+    out = json.loads(dexec(*args, timeout=30))
+    s = out["summary"]
+    cc = claude_code_usage(time.time() - days * 86400 if days else 0, s.get("cached_weight", CACHED_WEIGHT))
+    if cc["weighted"]:
+        cc["pct_low"] = round(100 * s["saved_low"] / cc["weighted"], 2)
+        cc["pct_high"] = round(100 * s["saved_high"] / cc["weighted"], 2)
+    out["claude_code"] = cc
+    return out
+
+
+# Claude Code writes every exchange, with its token counts, to ~/.claude/projects/*/*.jsonl. claude.ai
+# chats aren't stored on this laptop, so the "share of your usage" covers Claude Code only.
+CLAUDE_PROJECTS = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+CACHED_WEIGHT = 0.1     # cache re-reads count a tenth, as in usage.py (Anthropic's prompt-cache pricing)
+_transcripts: dict[Path, tuple[tuple, dict]] = {}   # path -> ((mtime, size), {message key: (time, counts)})
+
+
+def _read_transcript(path: Path) -> dict:
+    """{(message id, request id): (unix time, input, cache write, cache read, output)} for one transcript."""
+    from datetime import datetime
+    out = {}
+    with path.open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if '"usage"' not in line:
+                continue
+            try:
+                ev = json.loads(line)
+                msg = ev.get("message") or {}
+                u = msg["usage"]
+                when = datetime.fromisoformat(ev["timestamp"].replace("Z", "+00:00")).timestamp()
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            out[(msg.get("id"), ev.get("requestId"))] = (
+                when, u.get("input_tokens") or 0, u.get("cache_creation_input_tokens") or 0,
+                u.get("cache_read_input_tokens") or 0, u.get("output_tokens") or 0)
+    return out
+
+
+def claude_code_usage(since: float = 0, cached_weight: float = CACHED_WEIGHT) -> dict:
+    """Claude Code tokens since a unix time, deduplicated (a resumed session repeats earlier messages)."""
+    messages = {}
+    for path in CLAUDE_PROJECTS.glob("**/*.jsonl"):
+        try:
+            st = path.stat()
+            stamp = (st.st_mtime, st.st_size)
+            cached = _transcripts.get(path)
+            if not cached or cached[0] != stamp:
+                cached = (stamp, _read_transcript(path))
+                _transcripts[path] = cached
+        except OSError:
+            continue
+        messages.update(cached[1])
+    rows = [m for m in messages.values() if m[0] >= since]
+    inp, write, read, out = (sum(m[i] for m in rows) for i in range(1, 5))
+    return {"messages": len(rows), "since": min((m[0] for m in rows), default=None),
+            "input": inp, "cache_write": write, "cache_read": read, "output": out,
+            "weighted": round(inp + write + out + read * cached_weight)}
 
 
 def logs(which: str, lines: int = 200) -> str:

@@ -107,14 +107,15 @@ setInterval(() => { if ($("#overview").classList.contains("active") && !document
 // ------------------------------------------------------------------ savings
 function taskTable(rows, full) {
   if (!rows.length) return "<p class='muted'>No delegated tasks yet.</p>";
-  const head = full ? "<th>When</th><th>Task</th><th>Status</th><th>Time</th><th>Tools</th><th>Claude used</th><th>Research</th><th>Hermes in</th>"
+  const head = full ? "<th>When</th><th>Task</th><th>Status</th><th>Time</th><th>Tools</th><th>Claude used</th><th>Claude directly, est.</th>"
     : "<th>When</th><th>Task</th><th>Status</th><th>Time</th>";
   return `<table class="data"><tr>${head}</tr>${rows.map((r) => `<tr>
     <td class="nowrap">${when(r.created)}</td>
     <td title="${esc(r.task)}">${esc(r.task.slice(0, full ? 110 : 90))}${r.error ? `<div class="err">${esc(r.error)}</div>` : ""}</td>
     <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td>
     <td class="num">${Math.round(r.elapsed_s)} s</td>
-    ${full ? `<td class="num">${r.tools}</td><td class="num">${num(r.claude_used)}</td><td class="num">${num(r.research)}</td><td class="num">${num(r.hermes_in)}</td>` : ""}
+    ${full ? `<td class="num">${r.tools}</td><td class="num">${num(r.claude_used)}</td><td class="num">${r.direct_low == null ? "–" : r.direct_low === r.direct_high
+      ? "~" + num(r.direct_low) : `${num(r.direct_low)} – ${num(r.direct_high)}`}</td>` : ""}
   </tr>`).join("")}</table>`;
 }
 
@@ -122,9 +123,13 @@ async function loadSavings() {
   const days = $("#days").value;
   try {
     const u = await api("/api/usage" + (days ? "?days=" + days : ""));
-    const s = u.summary;
+    const s = u.summary, cc = u.claude_code || {};
+    const pct = (v) => (v < 0.1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : Math.round(v)) + "%";
     $("#savings-summary").innerHTML = [
       card("Saved, estimated", `${num(s.saved_low)} – ${num(s.saved_high)}`, "Claude tokens", "ok"),
+      card("Share of your Claude usage", cc.weighted ? `${pct(cc.pct_low)} – ${pct(cc.pct_high)}` : "–",
+        cc.weighted ? `of ${num(cc.weighted)} Claude Code tokens since ${new Date(cc.since * 1000).toLocaleDateString()}`
+          : "no Claude Code usage found for this period", "ok"),
       card("Claude actually used", num(s.claude_used), `tokens, ${s.counted} task${s.counted === 1 ? "" : "s"} counted`),
       card("Claude doing it directly", `${num(s.direct_low)} – ${num(s.direct_high)}`, "tokens, estimated"),
       card("Tasks", num(s.tasks), s.tasks - s.counted ? `${s.tasks - s.counted} failed, unfinished or untracked` : "all counted"),

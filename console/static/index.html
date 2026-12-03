@@ -103,7 +103,8 @@
     <div class="row space">
       <h2>Claude tokens saved by delegating</h2>
       <select id="days">
-        <option value="">All time</option><option value="30">Last 30 days</option>
+        <option value="">All time</option><option value="180">Last 6 months</option>
+        <option value="90">Last 3 months</option><option value="30">Last 30 days</option>
         <option value="7">Last 7 days</option><option value="1">Last 24 hours</option>
       </select>
     </div>
@@ -111,11 +112,16 @@
     <details>
       <summary>How this is estimated</summary>
       <p>For each finished task: <b>Claude used</b> is measured (the task text Claude wrote plus every reply the
-        connector sent back, at ~4 characters per token). Doing the task itself would have cost Claude somewhere
-        between <b>research</b> (the search results and page text Hermes read; a lower bound, since each is cut
-        at 5,000 characters) and <b>Hermes in</b> (Hermes's own input tokens summed over its steps; an upper
-        bound, since each step re-reads the conversation). Not counted: ~1K tokens of connector tool
-        descriptions per Claude conversation. Chats on this page bypass Claude entirely and aren't counted.</p>
+        connector sent back, at ~4 characters per token). <b>Claude directly</b> replays Hermes's actual steps
+        from its session: every search result and page it read (full text) and what it wrote along the way count
+        once; at each later step the model re-reads everything so far. Claude caches those re-reads, which cost
+        about a tenth (low end), or not (high end). Not counted: ~1K tokens of connector tool descriptions per
+        Claude conversation, and Claude's own conversation it would re-read at each extra step, so the estimate
+        leans low. Chats on this page bypass Claude entirely and aren't counted.</p>
+      <p><b>Share of your Claude usage</b> compares the tokens saved with what Claude Code used on this laptop
+        in the same period (from its local session logs; cache re-reads count a tenth, as above). claude.ai
+        chats aren't stored on this laptop, so they're not in the total. If you mostly use claude.ai, the real
+        share is smaller than shown.</p>
     </details>
   </div>
   <div class="card">
