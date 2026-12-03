@@ -93,5 +93,6 @@ container as the `hermes` user. Two details:
   call it (CSRF) or reach it through DNS rebinding.
 - It runs as you on Windows and drives Docker, so treat it like a terminal: anyone with access to your
   Windows session can use it. Chat runs Hermes in the container as the unprivileged `hermes` user, with the
-  same isolation as delegated tasks (no Windows files, firewall to the home network and laptop).
+  same isolation as delegated tasks (no Windows files except the shared downloads folder
+  `C:\src\hermes-work\downloads`, firewall to the home network and laptop).
 - Chats are saved in `data/chats/` (gitignored). Hermes keeps its own session history in the container.
