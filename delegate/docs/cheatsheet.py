@@ -200,6 +200,8 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
     table([
         ("Hermes Console", "Desktop icon <b>Hermes Console</b> (also in the Start menu): status, load / unload, switch "
                            "the model behind Hermes, token savings, logs, and a chat with Hermes that bypasses Claude."),
+        ("From Mac / phone", "Tailscale on, signed in to the same account, then open "
+                             f"{mono('https://your-pc.your-tailnet.ts.net:8443')} (private to your account)."),
         ("Icon colour", "Green H = model loaded in RAM, gray H = not. Load / unload in the console's Overview tab, "
                         f"or {mono('.\\warm.ps1 on|off|status')}."),
         ("Claude delegation", "The claude.ai connector sends research and small code tasks to Hermes in this container. "
