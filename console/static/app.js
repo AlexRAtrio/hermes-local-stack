@@ -251,8 +251,8 @@ function partsHtml(m, live) {
 function workingHtml(m) {
   const secs = Math.round((Date.now() - (m.started || Date.now())) / 1000);
   const note = !m.parts.length && secs >= 10
-    ? "<div class='muted small'>Reading the conversation and its ~10K tokens of instructions before it can think. "
-      + "On a new chat (or after the model reloads) this takes a minute or two on this laptop; follow-ups start much faster.</div>"
+    ? "<div class='muted small'>Reading its ~7K tokens of instructions before it can think. That happens once "
+      + "after the model loads (about 25 s on this laptop); later chats reuse them and start in a few seconds.</div>"
     : "";
   return `<div class='thinking'>Hermes is working… ${secs} s</div>${note}`;
 }
