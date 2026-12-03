@@ -22,6 +22,14 @@ case "${HERMES_ONESHOT_APPROVALS:-}" in
     approve|deny) s6-setuidgid hermes env HOME=/opt/data /opt/hermes/.venv/bin/hermes config set                       approvals.single_query_mode "$HERMES_ONESHOT_APPROVALS" >/dev/null 2>&1                   || echo "[delegate] couldn't set approvals.single_query_mode" ;;
 esac
 
+# No automatic chat titles: the title request runs in parallel with a new chat's first turn, and with one
+# Ollama slot the two keep swapping the model's cache. That swap crashed Ollama's runner (a "CUDA error:
+# out of memory" while saving the prompt cache) and made every new chat re-read its ~7K-token
+# instructions from scratch: ~80 s before the first word instead of ~4 s.
+s6-setuidgid hermes env HOME=/opt/data /opt/hermes/.venv/bin/hermes config set \
+    auxiliary.title_generation.enabled false >/dev/null 2>&1 \
+    || echo "[delegate] couldn't turn off title generation"
+
 if [ ! -s "$DELEGATE_TOKEN_FILE" ]; then
     echo "[delegate] no token yet: run push-token.ps1 on Windows; waiting..."
     while [ ! -s "$DELEGATE_TOKEN_FILE" ]; do sleep 5; done
