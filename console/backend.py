@@ -91,7 +91,7 @@ def set_env_value(key: str, value: str) -> None:
 
 def delegate_model() -> str:
     """The model the Windows helper keeps warm and whose state the desktop icon shows."""
-    return read_env().get("DELEGATE_MODEL", "qwen4-agent")
+    return read_env().get("DELEGATE_MODEL", "qwen3.6-agent")
 
 
 def config_model(config_text: str) -> str:

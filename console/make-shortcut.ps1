@@ -15,7 +15,7 @@ if (-not $pythonw -or $pythonw -like '*WindowsApps*') {
 if (-not (Test-Path $pythonw)) { throw "pythonw.exe not found; install Python 3.11+ from python.org" }
 
 # Current state, so the icon is right from the start (the helper keeps it right afterwards).
-$model = 'qwen4-agent'
+$model = 'qwen3.6-agent'
 $envFile = Join-Path $delegate '.env'
 if (Test-Path $envFile) {
     $line = Get-Content $envFile | Where-Object { $_ -like 'DELEGATE_MODEL=*' } | Select-Object -First 1
