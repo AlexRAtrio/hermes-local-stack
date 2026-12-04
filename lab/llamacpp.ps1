@@ -4,6 +4,7 @@
 #
 #   .\llamacpp.ps1                                   # qwen3.6:35b-a3b, 64K context, port 8090
 #   .\llamacpp.ps1 -Extra '-ub','2048'               # pass extra llama-server flags
+#   .\llamacpp.ps1 -Model C:\path\model-00001-of-00002.gguf   # a GGUF that isn't in Ollama
 #
 # By default it uses the llama-server.exe that ships inside Ollama (same llama.cpp Ollama runs). Set
 # LLAMA_SERVER to the path of another build (e.g. a release from github.com/ggml-org/llama.cpp) to try that.
@@ -26,7 +27,9 @@ if (-not $env:LLAMA_SERVER) {
 }
 
 # The first FROM line of the Ollama model is the GGUF file with the weights (a second one, if any, is the vision projector).
-$gguf = (ollama show $Model --modelfile | Where-Object { $_ -like 'FROM *' } | Select-Object -First 1) -replace '^FROM ', ''
+# -Model can also be a .gguf path (for a split model, its -00001-of-0000N file; llama.cpp finds the rest).
+$gguf = if ($Model -like '*.gguf') { $Model } else {
+    (ollama show $Model --modelfile | Where-Object { $_ -like 'FROM *' } | Select-Object -First 1) -replace '^FROM ', '' }
 if (-not $gguf -or -not (Test-Path $gguf)) { throw "no model file found for $Model (is it pulled?)" }
 
 $serverArgs = @(

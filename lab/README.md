@@ -127,6 +127,20 @@ exception. A bigger batch (`-ub 2048`; Ollama uses 512) reads long prompts about
 Both servers reuse the cached instructions when a new chat starts, so a new chat costs seconds,
 not a full re-read.
 
+Models compared on Ollama, 4 Dec 2026, all at 64K context (TTFT in seconds; generation in tokens/s, at a
+short prompt / at 7.6K). `-Model` also takes a `.gguf` path, for a model that isn't in Ollama.
+
+| model | file | CPU/GPU | short | cold 7.6K | new chat | follow-up | generation | AA index v5 |
+|---|---|---|---|---|---|---|---|---|
+| Qwen 4 35B-A3B (`qwen4-agent`, Hermes's model) | UD-IQ2_XXS, 23 GB | 82/18 | 2.7 | **12.8** | 3.2 | 3.0 | 24–32 / 22 | 25 (full precision) |
+| Qwen 3.6 35B-A3B (`qwen3.6-agent`) | Q4_K_M, 22 GB | 82/18 | 2.5 | 29.2 | 4.2 | 2.5 | **44–50 / 38–46** | not yet scored |
+| Hermes 4 14B | Q4_K_M, 9 GB (max 40K) | 62/38 | 2.6 | 14.6 | 3.4 | 3.9 | 6.5 / 4 | not listed |
+| Devstral Small 2 (24B) | 15 GB | 79/21 | 3.0 | 24.8 | 3.4 | 3.8 | 4 / 3 | not yet scored |
+
+The two dense models spill to the CPU and write 7–12× slower. Qwen 4 on llama.cpp directly (the two Unsloth
+files, automatic GPU fit) measured about the same: 31 tok/s, 13.5 s cold. Don't pass `-ot
+per_layer_token_embd=CPU` here: it disables the automatic fit and halved the speed (14 tok/s).
+
 ### tests
 
 ```powershell
