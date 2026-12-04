@@ -13,7 +13,7 @@ DELEGATE_TOKEN=$token
 DELEGATE_PORT=8765
 HERMES_HOME=C:\src\hermes-agent
 DELEGATE_RUN_BUDGET_S=900
-DELEGATE_MODEL=qwen4-agent
+DELEGATE_MODEL=qwen3.6-agent
 "@ | Set-Content -Path $envFile -Encoding ascii
 }
 Write-Host "Wrote $envFile. Copy the token from that file into the claude.ai connector settings."

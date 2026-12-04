@@ -2,7 +2,7 @@
 
 An MCP server that lets Claude (on your phone, another computer, claude.ai) hand self-contained
 **research and small scripting tasks** to [Hermes Agent](https://github.com/NousResearch/hermes-agent)
-running on this laptop with a local model (Qwen 4 35B-A3B, 2-bit, on Ollama; see "The model" below). The goal is to save Claude
+running on this laptop with a local model (Qwen 3.6 35B-A3B on Ollama; see "The model" below). The goal is to save Claude
 usage: Claude spends tokens on a short brief and the final answer instead of on every search and page read.
 
 Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack). For a status page, model switching,
@@ -143,8 +143,8 @@ connector instructions name whatever `model.default` is (read at server start).
 
 ### Keeping the model loaded
 
-Ollama unloads a model 5 minutes after its last request, and loading it again takes ~15–20 s (~23 GB into
-RAM/VRAM). Keep-warm (in `host_helper.py`) pins the model in `DELEGATE_MODEL` (`qwen4-agent`) instead, checking once a minute, unless
+Ollama unloads a model 5 minutes after its last request, and loading it again takes ~20 s (~22 GB into
+RAM/VRAM). Keep-warm (in `host_helper.py`) pins the model in `DELEGATE_MODEL` (`qwen3.6-agent`) instead, checking once a minute, unless
 switched off in hermes-console or with `warm.ps1 off`. The **Hermes Console** desktop icon (created by hermes-console's
 `make-shortcut.ps1`, with the icons in `assets/`) shows the live state, checked every 10 s by the helper:
 green = the model is loaded (in RAM), gray = it isn't, whatever loaded or unloaded it. The setting lives in
@@ -155,22 +155,14 @@ Don't run the local-llm lab while tasks are coming in: they share Ollama and wou
 
 ### The model
 
-`qwen4-agent` is Unsloth's 2-bit Qwen 4 35B-A3B (`UD-IQ2_XXS` from `unsloth/Qwen4-35B-A3B-GGUF`) with a
-64K context, Ollama's `qwen4` renderer/parser and Qwen's thinking-mode sampling. Ollama's own Qwen 4 builds are
-36 GB+, too big for 31 GB of RAM (Ollama on Windows loads the whole file into RAM). It needs Ollama 0.40.21+.
-Unsloth ships it as two files (the model, and its 11.5 GB n-gram table); Ollama takes one, so they were merged
-with the `llama-quantize.exe` inside Ollama, which copies without requantizing:
-
-```powershell
-$q = "$env:LOCALAPPDATA\Programs\Ollama\lib\ollama\llama-quantize.exe"
-& $q Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf Qwen4-35B-A3B-UD-IQ2_XXS.gguf COPY
-ollama create qwen4-agent -f qwen4-agent.Modelfile   # FROM the merged file, RENDERER/PARSER qwen4, num_ctx 65536
-```
-
-Compared with the previous `qwen3.6-agent` (Qwen 3.6 35B-A3B Q4_K_M, still installed: switch back in
-hermes-console's Model tab), measured with local-llm's `bench.py`: it writes slower (~25–30 vs ~47 tok/s) but
-reads a 7.6K-token prompt in ~13 s instead of ~29 s, which matters more for research tasks (long pages and tool
-results). Artificial Analysis Intelligence Index v5: 25 for Qwen 4 35B-A3B at full precision; the 2-bit loss is unmeasured.
+`qwen3.6-agent` is `qwen3.6:35b-a3b` (Qwen 3.6 35B-A3B, Q4_K_M, 22 GB) with a 64K context; it's the only model
+kept in Ollama. Compared on 4 Dec 2026 (local-llm-lab README, `bench.py`):
+- **Qwen 4 35B-A3B, 2-bit (Unsloth `UD-IQ2_XXS`)** wrote slower (~25–30 vs ~47 tok/s) but read a 7.6K-token
+  prompt in ~13 s instead of ~29 s. Tried as Hermes's model, then removed. Ollama's own Qwen 4 builds are 36 GB+,
+  too big for 31 GB of RAM. To bring the 2-bit one back (Ollama 0.40.21+), merge Unsloth's two files with the
+  `llama-quantize.exe` inside Ollama (`... -00001-of-00002.gguf merged.gguf COPY`, which doesn't requantize),
+  then `ollama create` it with `RENDERER qwen4`, `PARSER qwen4` and `PARAMETER num_ctx 65536`.
+- **Hermes 4 14B and Devstral Small 2** (dense) wrote 7–12× slower, spilling to the CPU. Removed.
 
 ## Adding capabilities later
 
