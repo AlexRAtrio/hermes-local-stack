@@ -27,6 +27,13 @@ models:
       top_p: 0.95
     extra_body:
       top_k: 20
+  qwen4:
+    name: qwen4-agent         # Qwen 4 35B-A3B, 2-bit, 64K context: Hermes's model (see hermes-delegate README)
+    params:
+      temperature: 1.0        # Qwen's thinking-mode settings
+      top_p: 0.95
+    extra_body:
+      top_k: 20
 
 system_presets:
   coder: >-

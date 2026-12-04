@@ -49,6 +49,7 @@ python chat.py                                  # devstral, "neutral" system pro
 python chat.py --model hermes --no-think        # hide Hermes <think> blocks (still logged)
 python chat.py -m devstral --system coder
 python chat.py -m qwen --no-think               # Qwen 3.6 35B-A3B (MoE)
+python chat.py -m qwen4                         # Qwen 4 35B-A3B, 2-bit (the model Hermes uses)
 python chat.py --system "Answer only in Catalan."
 ```
 
