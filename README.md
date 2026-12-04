@@ -28,6 +28,7 @@ This repo is the index; the code lives in the repos below, all tagged with the t
 | | |
 |---|---|
 | Everything in one place | **Hermes Console** desktop icon (green H = model loaded, gray = not) |
+| The model | `qwen4-agent`: Qwen 4 35B-A3B, 2-bit, 64K context (how it was built: hermes-delegate README; speed and scores vs the other local models: local-llm-lab README). Switch in Console → Model |
 | From the Mac or phone | Tailscale on, same account → `https://your-pc.your-tailnet.ts.net:8443` |
 | Load / unload the model | Console → Overview |
 | Hermes from Claude | Ask Claude to "use Hermes" for web research or a small code job |
