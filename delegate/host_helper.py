@@ -69,7 +69,7 @@ if __name__ == "__main__":
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         handlers=[logging.FileHandler(ROOT / "logs" / "host.log", encoding="utf-8"), logging.StreamHandler()])
     keep_awake_while_plugged_in()
-    model = os.environ.get("DELEGATE_MODEL", "qwen3.6-agent")
+    model = os.environ.get("DELEGATE_MODEL", "qwen4-agent")
     KeepWarm(ROOT / "data" / "warm.json", model).start()
     IconSync(ROOT / "assets", model).start()
     serve(int(os.environ.get("GUARD_PORT", "11435"))).serve_forever()

@@ -7,7 +7,7 @@ param([Parameter(Mandatory)][ValidateSet('on', 'off', 'status')][string]$Mode)
 
 $flag = Join-Path $PSScriptRoot 'data\warm.json'
 New-Item -ItemType Directory -Force (Split-Path $flag) | Out-Null
-$model = 'qwen3.6-agent'
+$model = 'qwen4-agent'
 $envFile = Join-Path $PSScriptRoot '.env'
 if (Test-Path $envFile) {
     $line = Get-Content $envFile | Where-Object { $_ -like 'DELEGATE_MODEL=*' } | Select-Object -First 1
