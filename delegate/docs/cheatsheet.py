@@ -87,7 +87,7 @@ s = [
     Paragraph("Docker Desktop must be running (it starts when you sign in). Then in any PowerShell window:", body),
     code(r"""
 hermes            # interactive session, working folder /opt/data/workspace in the container
-hermes status     # check: model = qwen3.6-agent, base URL host.docker.internal:11435
+hermes status     # check: model = qwen3.5-9b-agent, base URL host.docker.internal:11435
 """),
     Paragraph(f"If {mono('hermes')} is \"not recognized\" or opens the old version, the window predates the "
               "switch; open a new one or refresh it:", small),
@@ -222,9 +222,9 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
         ("hermes-work\\", "Your Windows-side folder for files going in and out."),
         ("hermes-agent\\", "Old unisolated install: archive only, not on PATH. Don't run it."),
     ], [46 * mm, W - 46 * mm]),
-    note(f"<b>Models:</b> Hermes uses {mono('qwen3.6-agent')} (the {mono('qwen3.6:35b-a3b')} weights with "
-         "a 64K context); switch it in the console's Model tab. Never pick \"Local models\" in " + mono("hermes model") + " (duplicate downloads), "
-         "and don't run the local-llm lab at the same time (Ollama would swap the 22 GB model)."),
+    note(f"<b>Models:</b> Hermes uses {mono('qwen3.5-9b-agent')} (the {mono('qwen3.5:9b')} weights with "
+         "a 64K context, text-only); switch it in the console's Model tab. Never pick \"Local models\" in " + mono("hermes model") + " (duplicate downloads), "
+         "and don't run the local-llm lab at the same time (Ollama would swap models in and out)."),
 ]
 
 doc = SimpleDocTemplate(OUT, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm,

@@ -2,7 +2,7 @@
 
 An MCP server that lets Claude (on your phone, another computer, claude.ai) hand self-contained
 **research and small scripting tasks** to [Hermes Agent](https://github.com/NousResearch/hermes-agent)
-running on this laptop with a local model (Qwen 3.6 35B-A3B on Ollama; see "The model" below). The goal is to save Claude
+running on this laptop with a local model (Qwen3.5 9B on Ollama; see "The model" below). The goal is to save Claude
 usage: Claude spends tokens on a short brief and the final answer instead of on every search and page read.
 
 Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack). For a status page, model switching,
@@ -103,7 +103,7 @@ docker compose up -d --build    # hermes-box (Docker Desktop: "Start when you si
 .\push-token.ps1                # token into the container
 ```
 
-`%USERPROFILE%\.wslconfig` caps the Docker VM at 5 GB (`memory=5GB`), so it can't squeeze the ~22 GB model.
+`%USERPROFILE%\.wslconfig` caps the Docker VM at 5 GB (`memory=5GB`), so it can't squeeze the model.
 
 Hermes's config and Tavily key in the container were copied from `C:\src\hermes-agent` with the
 model URL changed to `http://host.docker.internal:11435/v1`. To change them: `docker exec -it hermes-box hermes config edit`
@@ -143,37 +143,43 @@ connector instructions name whatever `model.default` is (read at server start).
 
 ### Keeping the model loaded
 
-Ollama unloads a model 5 minutes after its last request, and loading it again takes ~20 s (~22 GB into
-RAM/VRAM). Keep-warm (in `host_helper.py`) pins the model in `DELEGATE_MODEL` (`qwen3.6-agent`) instead, checking once a minute, unless
+Ollama unloads a model 5 minutes after its last request, and loading it again takes ~20 s (~8.5 GB, mostly
+into VRAM). Keep-warm (in `host_helper.py`) pins the model in `DELEGATE_MODEL` (`qwen3.5-9b-agent`) instead, checking once a minute, unless
 switched off in hermes-console or with `warm.ps1 off`. The **Hermes Console** desktop icon (created by hermes-console's
 `make-shortcut.ps1`, with the icons in `assets/`) shows the live state, checked every 10 s by the helper:
 green = the model is loaded (in RAM), gray = it isn't, whatever loaded or unloaded it. The setting lives in
 `data\warm.json` and survives restarts. If another model is loaded (e.g. the local-llm lab), keep-warm waits
-instead of evicting it. At 64K context the model runs ~82% on CPU (system RAM), 18% on the 8 GB GPU.
+instead of evicting it. At 64K context the model runs ~73% on the 8 GB GPU, 27% on the CPU.
 
 Don't run the local-llm lab while tasks are coming in: they share Ollama and would swap models in and out.
 
 ### The model
 
-`qwen3.6-agent` is `qwen3.6:35b-a3b` (Qwen 3.6 35B-A3B, Q4_K_M, 22 GB) with a 64K context and **without the
-vision projector**; it's the only model kept in Ollama (the plain `qwen3.6:35b-a3b` still has vision, for the lab).
-With the projector, loading often crashed with `CUDA error: out of memory`: Ollama's memory fit doesn't count the
-861 MB projector and its image buffers, so they overflow the 8 GB GPU even with `OLLAMA_GPU_OVERHEAD=2147483648`
-(2 GB headroom, also set). Hermes's tasks are text, so it doesn't need it. To rebuild it (no download):
+`qwen3.5-9b-agent` is `qwen3.5:9b` (Qwen3.5 9B, Q4_K_M, 5.2 GB of weights) with a 64K context and **without the
+vision projector**. Loaded it takes ~8.5 GB, ~73% of it on the 8 GB GPU, so the laptop stays usable while
+Hermes works. To rebuild it (no download):
 
 ```powershell
-ollama show qwen3.6-agent --modelfile > m.txt   # keep only the first FROM line (the weights), then:
-ollama create qwen3.6-agent -f m.txt
+ollama show qwen3.5:9b --modelfile > m.txt   # keep only the first FROM line (the weights), add PARAMETER num_ctx 65536, then:
+ollama create qwen3.5-9b-agent -f m.txt
 ```
 
-The console's Model tab doesn't strip the projector from other models it switches to; do the same for any
-model with vision. Compared on 4 Dec 2026 (local-llm-lab README, `bench.py`):
-- **Qwen 4 35B-A3B, 2-bit (Unsloth `UD-IQ2_XXS`)** wrote slower (~25–30 vs ~47 tok/s) but read a 7.6K-token
-  prompt in ~13 s instead of ~29 s. Tried as Hermes's model, then removed. Ollama's own Qwen 4 builds are 36 GB+,
-  too big for 31 GB of RAM. To bring the 2-bit one back (Ollama 0.40.21+), merge Unsloth's two files with the
-  `llama-quantize.exe` inside Ollama (`... -00001-of-00002.gguf merged.gguf COPY`, which doesn't requantize),
-  then `ollama create` it with `RENDERER qwen4`, `PARSER qwen4` and `PARAMETER num_ctx 65536`.
-- **Hermes 4 14B and Devstral Small 2** (dense) wrote 7–12× slower, spilling to the CPU. Removed.
+Strip the projector from any model with vision: Ollama's memory fit doesn't count it and its image buffers, so
+loading can fail with `CUDA error: out of memory` even with `OLLAMA_GPU_OVERHEAD=2147483648` (2 GB headroom, also
+set). The console's Model tab doesn't do this for you.
+
+Why this model (tested 4–5 Dec 2026; numbers in the local-llm-lab README):
+- **Qwen 3.6 35B-A3B** (`qwen3.6-agent`, 22 GB, still installed) is the stronger model, but it runs ~82% on the
+  CPU and needs 22 GB of RAM (as did the 2-bit Qwen 4 below). With Chrome open only ~6–10 GB is free, so Windows
+  swapped and the laptop became nearly unusable. Reading a 7.6K-token prompt took ~29 s, and a long research task
+  on Qwen 4 ran past the 15-minute budget (two context compactions alone took ~7.5 min). Switch back with the
+  console's Model tab if RAM is free.
+- **Qwen3.5 9B** read the same prompt in ~7 s, writes ~23 tok/s, and finished a 5-part research task in 3 min
+  (5 tool calls) with CPU at 26–72% and no swapping.
+- **DR Tulu 2 4B** (Ai2's research model, Q6_K) ran fully on the GPU at ~53 tok/s and searched quickly, but
+  can't do Hermes's context compaction: asked to summarise, it emitted a broken tool call and Hermes hung. It
+  was trained for its own 2-tool harness, not a general agent. Removed.
+- **Qwen 4 35B-A3B 2-bit, Hermes 4 14B, Devstral Small 2**: tried earlier and removed (too big or too slow).
 
 ## Adding capabilities later
 
