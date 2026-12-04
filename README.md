@@ -28,7 +28,7 @@ This repo is the index; the code lives in the repos below, all tagged with the t
 | | |
 |---|---|
 | Everything in one place | **Hermes Console** desktop icon (green H = model loaded, gray = not) |
-| The model | `qwen3.6-agent`: Qwen 3.6 35B-A3B (Q4_K_M, 22 GB), 64K context, the only model installed. Comparison with Qwen 4 (2-bit), Hermes 4 14B and Devstral Small 2: local-llm-lab README |
+| The model | `qwen3.6-agent`: Qwen 3.6 35B-A3B (Q4_K_M, 22 GB), 64K context, text-only (the vision part crashed GPU loading; see hermes-delegate README), the only model installed. Comparison with Qwen 4 (2-bit), Hermes 4 14B and Devstral Small 2: local-llm-lab README |
 | From the Mac or phone | Tailscale on, same account → `https://your-pc.your-tailnet.ts.net:8443` |
 | Load / unload the model | Console → Overview |
 | Hermes from Claude | Ask Claude to "use Hermes" for web research or a small code job |
