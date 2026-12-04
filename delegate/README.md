@@ -155,8 +155,19 @@ Don't run the local-llm lab while tasks are coming in: they share Ollama and wou
 
 ### The model
 
-`qwen3.6-agent` is `qwen3.6:35b-a3b` (Qwen 3.6 35B-A3B, Q4_K_M, 22 GB) with a 64K context; it's the only model
-kept in Ollama. Compared on 4 Dec 2026 (local-llm-lab README, `bench.py`):
+`qwen3.6-agent` is `qwen3.6:35b-a3b` (Qwen 3.6 35B-A3B, Q4_K_M, 22 GB) with a 64K context and **without the
+vision projector**; it's the only model kept in Ollama (the plain `qwen3.6:35b-a3b` still has vision, for the lab).
+With the projector, loading often crashed with `CUDA error: out of memory`: Ollama's memory fit doesn't count the
+861 MB projector and its image buffers, so they overflow the 8 GB GPU even with `OLLAMA_GPU_OVERHEAD=2147483648`
+(2 GB headroom, also set). Hermes's tasks are text, so it doesn't need it. To rebuild it (no download):
+
+```powershell
+ollama show qwen3.6-agent --modelfile > m.txt   # keep only the first FROM line (the weights), then:
+ollama create qwen3.6-agent -f m.txt
+```
+
+The console's Model tab doesn't strip the projector from other models it switches to; do the same for any
+model with vision. Compared on 4 Dec 2026 (local-llm-lab README, `bench.py`):
 - **Qwen 4 35B-A3B, 2-bit (Unsloth `UD-IQ2_XXS`)** wrote slower (~25–30 vs ~47 tok/s) but read a 7.6K-token
   prompt in ~13 s instead of ~29 s. Tried as Hermes's model, then removed. Ollama's own Qwen 4 builds are 36 GB+,
   too big for 31 GB of RAM. To bring the 2-bit one back (Ollama 0.40.21+), merge Unsloth's two files with the
