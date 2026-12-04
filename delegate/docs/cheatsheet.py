@@ -77,7 +77,7 @@ def footer(canvas, doc):
 
 s = [
     Paragraph("Hermes Agent cheat sheet", title),
-    Paragraph("Hermes runs isolated in the Docker container <b>hermes-box</b>: Qwen 3.6 35B-A3B on Ollama "
+    Paragraph("Hermes runs isolated in the Docker container <b>hermes-box</b>: Qwen 4 35B-A3B (2-bit) on Ollama "
               "(on Windows, GPU), Tavily web search, its own headless browser, a Linux terminal. It can't see "
               "your Windows files, browser logins or home network. Files it downloads or makes for you go to "
               "C:\\src\\hermes-work\\downloads, the one shared folder. Setup and details: "
@@ -87,7 +87,7 @@ s = [
     Paragraph("Docker Desktop must be running (it starts when you sign in). Then in any PowerShell window:", body),
     code(r"""
 hermes            # interactive session, working folder /opt/data/workspace in the container
-hermes status     # check: model = qwen3.6-agent, base URL host.docker.internal:11435
+hermes status     # check: model = qwen4-agent, base URL host.docker.internal:11435
 """),
     Paragraph(f"If {mono('hermes')} is \"not recognized\" or opens the old version, the window predates the "
               "switch; open a new one or refresh it:", small),
@@ -222,9 +222,9 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
         ("hermes-work\\", "Your Windows-side folder for files going in and out."),
         ("hermes-agent\\", "Old unisolated install: archive only, not on PATH. Don't run it."),
     ], [46 * mm, W - 46 * mm]),
-    note(f"<b>Models:</b> Hermes uses {mono('qwen3.6-agent')} (the {mono('qwen3.6:35b-a3b')} weights with "
-         "a 64K context); switch it in the console's Model tab. Never pick \"Local models\" in " + mono("hermes model") + " (duplicate downloads), "
-         "and don't run the local-llm lab at the same time (Ollama would swap the 22 GB model)."),
+    note(f"<b>Models:</b> Hermes uses {mono('qwen4-agent')} (Unsloth's 2-bit Qwen 4 35B-A3B with "
+         "a 64K context; {mono('qwen3.6-agent')} is still installed); switch it in the console's Model tab. Never pick \"Local models\" in " + mono("hermes model") + " (duplicate downloads), "
+         "and don't run the local-llm lab at the same time (Ollama would swap the 23 GB model)."),
 ]
 
 doc = SimpleDocTemplate(OUT, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm,

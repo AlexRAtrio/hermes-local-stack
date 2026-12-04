@@ -8,12 +8,15 @@ import argparse
 import asyncio
 import json
 import os
+import sys
 import time
 
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from pathlib import Path
+
+sys.stdout.reconfigure(encoding="utf-8")   # answers contain characters like → that a Windows console's cp1252 can't print
 
 for _line in (Path(__file__).resolve().parent / ".env").read_text(encoding="utf-8").splitlines():
     _key, _sep, _value = _line.strip().partition("=")
