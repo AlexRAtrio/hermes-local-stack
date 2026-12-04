@@ -26,9 +26,7 @@ Every conversation is saved as JSON in `logs/` (gitignored).
 Requires Python 3.11+ and Ollama running on `http://localhost:11434`.
 
 ```powershell
-ollama pull devstral-small-2
-ollama pull hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M
-ollama pull qwen3.6:35b-a3b
+ollama pull qwen3.6:35b-a3b       # the only model kept installed (Hermes uses it too, as qwen3.6-agent)
 
 cd local-llm-lab
 python -m venv .venv
@@ -45,18 +43,16 @@ If `Activate.ps1` is blocked by the execution policy, either run
 ### chat
 
 ```powershell
-python chat.py                                  # devstral, "neutral" system prompt
-python chat.py --model hermes --no-think        # hide Hermes <think> blocks (still logged)
-python chat.py -m devstral --system coder
-python chat.py -m qwen --no-think               # Qwen 3.6 35B-A3B (MoE)
-python chat.py -m qwen4                         # Qwen 4 35B-A3B, 2-bit (the model Hermes uses)
+python chat.py                                  # qwen (Qwen 3.6 35B-A3B), "neutral" system prompt
+python chat.py --no-think                       # hide <think> blocks (still logged)
+python chat.py --system coder
 python chat.py --system "Answer only in Catalan."
 ```
 
 Inside the chat:
 
 ```
-/model hermes        switch model, keep history       (/model alone lists them)
+/model qwen          switch model, keep history       (/model alone lists them)
 /system concise      preset name or literal text      (/system alone shows it)
 /reset               clear history, start a new log file
 /save [path]         write the JSON now (it's also saved after every reply)
@@ -73,7 +69,7 @@ streamed chunks instead.
 
 ```powershell
 python ask.py "what does git reflog do? one paragraph"
-python ask.py -m hermes -s concise "capital of Australia?"
+python ask.py -s concise "capital of Australia?"
 Get-Content .\traceback.txt | python ask.py "explain this error"
 git diff | python ask.py -s coder "review this diff" > review.md
 python ask.py --stats "hello"        # timing goes to stderr, answer to stdout
@@ -86,7 +82,7 @@ python ask.py --stats "hello"        # timing goes to stderr, answer to stdout
 ```powershell
 python compare.py "write a python function that merges overlapping intervals"
 Get-Content .\prompt.txt | python compare.py -s coder
-python compare.py --models hermes devstral "..."
+python compare.py --models qwen other "..."     # aliases from config.yaml
 ```
 
 Models run one after another (they don't fit in memory together) and each one is
@@ -129,12 +125,13 @@ Both servers reuse the cached instructions when a new chat starts, so a new chat
 not a full re-read.
 
 Models compared on Ollama, 4 Dec 2026, all at 64K context (TTFT in seconds; generation in tokens/s, at a
-short prompt / at 7.6K). `-Model` also takes a `.gguf` path, for a model that isn't in Ollama.
+short prompt / at 7.6K). Only Qwen 3.6 was kept; the others were removed afterwards. `-Model` also takes a
+`.gguf` path, for a model that isn't in Ollama.
 
 | model | file | CPU/GPU | short | cold 7.6K | new chat | follow-up | generation | AA index v5 |
 |---|---|---|---|---|---|---|---|---|
-| Qwen 4 35B-A3B (`qwen4-agent`, Hermes's model) | UD-IQ2_XXS, 23 GB | 82/18 | 2.7 | **12.8** | 3.2 | 3.0 | 24–32 / 22 | 25 (full precision) |
-| Qwen 3.6 35B-A3B (`qwen3.6-agent`) | Q4_K_M, 22 GB | 82/18 | 2.5 | 29.2 | 4.2 | 2.5 | **44–50 / 38–46** | not yet scored |
+| Qwen 4 35B-A3B (Unsloth 2-bit) | UD-IQ2_XXS, 23 GB | 82/18 | 2.7 | **12.8** | 3.2 | 3.0 | 24–32 / 22 | 25 (full precision) |
+| **Qwen 3.6 35B-A3B** (`qwen3.6-agent`, kept; Hermes's model) | Q4_K_M, 22 GB | 82/18 | 2.5 | 29.2 | 4.2 | 2.5 | **44–50 / 38–46** | not yet scored |
 | Hermes 4 14B | Q4_K_M, 9 GB (max 40K) | 62/38 | 2.6 | 14.6 | 3.4 | 3.9 | 6.5 / 4 | not listed |
 | Devstral Small 2 (24B) | 15 GB | 79/21 | 3.0 | 24.8 | 3.4 | 3.8 | 4 / 3 | not yet scored |
 
@@ -154,12 +151,12 @@ The tests use a fake client; they never call a model.
 
 If Ollama isn't running you get `can't reach Ollama at http://localhost:11434/v1 ...`.
 If a model isn't pulled you get the exact command, e.g.
-`ollama pull hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M`.
+`ollama pull qwen3.6:35b-a3b`.
 
 ## Notes
 
-- **Hermes `top_k`** is sent through `extra_body` as requested in `config.yaml`. Ollama's
+- **`top_k`** is sent through `extra_body` as requested in `config.yaml`. Ollama's
   OpenAI-compatible endpoint documents only a subset of sampling options, so it may
   ignore `top_k`. If that matters, bake it into a custom model with a Modelfile
-  (`PARAMETER top_k 20`) and point the `hermes` alias at that.
+  (`PARAMETER top_k 20`) and point the alias at that.
 - To add a model: `ollama pull <name>`, then add an alias under `models:` in `config.yaml`.

@@ -1,7 +1,7 @@
 r"""One-shot prompt; prints only the answer, so it can be piped.
 
     python ask.py "explain git rebase in one paragraph"
-    Get-Content .\error.txt | python ask.py -m hermes "what causes this?"
+    Get-Content .\error.txt | python ask.py "what causes this?"
 """
 import argparse
 import sys

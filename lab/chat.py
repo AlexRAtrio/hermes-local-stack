@@ -1,6 +1,6 @@
 """Interactive streaming chat with a local Ollama model.
 
-    python chat.py [--model devstral|hermes] [--system coder|neutral|concise|"literal text"] [--no-think]
+    python chat.py [--model qwen] [--system coder|neutral|concise|"literal text"] [--no-think]
 """
 import argparse
 import sys

@@ -7,6 +7,12 @@ import pytest
 import lab
 
 CFG = lab.load_config()
+# Test aliases, independent of what's installed: a thinking model with extra_body, and a plain one.
+CFG["models"] = {
+    "hermes": {"name": "hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M", "params": {"temperature": 0.6, "top_p": 0.95},
+               "extra_body": {"top_k": 20}},
+    "devstral": {"name": "devstral-small-2", "params": {"temperature": 0.15}},
+}
 
 
 def chunk(content=None, reasoning=None, usage=None):
