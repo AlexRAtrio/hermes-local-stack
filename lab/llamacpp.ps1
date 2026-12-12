@@ -2,14 +2,14 @@
 # (bench.py llamacpp) without downloading anything. Stop Ollama's copy of the model first: both won't
 # fit in 8 GB of VRAM. Ctrl+C stops the server.
 #
-#   .\llamacpp.ps1                                   # qwen3.6:35b-a3b, 64K context, port 8090
+#   .\llamacpp.ps1                                   # qwen3.6-agent, 64K context, port 8090
 #   .\llamacpp.ps1 -Extra '-ub','2048'               # pass extra llama-server flags
 #   .\llamacpp.ps1 -Model C:\path\model-00001-of-00002.gguf   # a GGUF that isn't in Ollama
 #
 # By default it uses the llama-server.exe that ships inside Ollama (same llama.cpp Ollama runs). Set
 # LLAMA_SERVER to the path of another build (e.g. a release from github.com/ggml-org/llama.cpp) to try that.
 param(
-    [string]$Model = 'qwen3.6:35b-a3b',
+    [string]$Model = 'qwen3.6-agent',
     [int]$Port = 8090,
     [int]$Ctx = 65536,
     [string[]]$Extra = @()

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blind A/B</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e3e3de; --a:#2f6fdf; --b:#c2571a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --card:#1f1f1d; --ink:#ececea; --muted:#9a9a94; --line:#33332f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 0 0 8px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-top: 16px; }
+  textarea { width: 100%; min-height: 90px; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .side h2 span { display: inline-block; width: 26px; height: 26px; border-radius: 50%; color: #fff; text-align: center; line-height: 26px; margin-right: 6px; }
+  .A h2 span { background: var(--a); } .B h2 span { background: var(--b); }
+  .out { white-space: pre-wrap; max-height: 460px; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 8px; min-height: 120px; background: var(--bg); font-size: 14px; }
+  .status { font-size: 13px; color: var(--muted); margin: 6px 0; min-height: 20px; }
+  .rate { display: grid; grid-template-columns: 130px repeat(5, 34px); gap: 4px; align-items: center; margin-top: 10px; font-size: 13px; }
+  .rate label { text-align: center; } .rate input { margin: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; } td, th { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+  .tabs button.on { background: var(--ink); color: var(--bg); }
+  .hidden { display: none; }
+  select { font: inherit; padding: 7px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Blind A/B test</h1>
+  <p class="muted">Each round randomly decides which model is A and which is B. Run A, then B, using the laptop as usual while each one works,
+    so you feel the lag. Rate both, pick a winner, and only then see which model was which and the measured numbers.</p>
+  <div class="row tabs"><button id="tab-test" class="on">Test</button><button id="tab-results">Results so far</button></div>
+
+  <section id="test">
+    <div class="card">
+      <h2>1. Prompt</h2>
+      <textarea id="prompt" placeholder="Ask anything, or pick an example below."></textarea>
+      <div class="row">
+        <select id="mode">
+          <option value="chat">Chat: straight to the model (~1 min a side)</option>
+          <option value="hermes">Hermes task: delegated research (several min a side)</option>
+        </select>
+        <select id="examples">
+          <option value="">Examples…</option>
+          <option>Explain how a heat pump works to a 12-year-old, then give the 3 numbers that matter when buying one.</option>
+          <option>Write a Python function that merges overlapping intervals, with a short explanation and 3 test cases.</option>
+          <option>I have 3 days in Lisbon in March with a small budget. Plan it day by day, with rough costs.</option>
+          <option>Compare PostgreSQL and SQLite for a small web app with ~50 users. When does SQLite stop being enough?</option>
+          <option>What changed in the latest stable Python release? List the 5 most useful changes with sources.</option>
+          <option>Find the current price and the main specs of the RTX 5070 laptop GPU and compare it with the RTX 4070 laptop GPU.</option>
+        </select>
+        <button id="start" class="primary">Start round</button>
+      </div>
+    </div>
+
+    <div id="round" class="hidden">
+      <div class="grid">
+        <div class="card side A"><h2><span>A</span>Model A</h2>
+          <button id="run-A" class="primary">Run A</button>
+          <div class="status" id="status-A"></div><div class="out" id="out-A"></div></div>
+        <div class="card side B"><h2><span>B</span>Model B</h2>
+          <button id="run-B" class="primary">Run B</button>
+          <div class="status" id="status-B"></div><div class="out" id="out-B"></div></div>
+      </div>
+
+      <div class="card" id="rating">
+        <h2>2. Your verdict</h2>
+        <p class="muted">1 = bad, 5 = great. <b>Lag</b>: how usable the laptop felt while it ran (5 = no lag). <b>Speed</b>: how quickly the answer came.
+          <b>Quality</b>: how good, correct and useful the answer is.</p>
+        <div class="grid" id="rate-grid"></div>
+        <div class="row">Winner:
+          <label><input type="radio" name="winner" value="A"> A</label>
+          <label><input type="radio" name="winner" value="B"> B</label>
+          <label><input type="radio" name="winner" value="tie"> Tie</label>
+        </div>
+        <div class="row"><input id="notes" placeholder="Notes (optional)" style="flex:1; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink)"></div>
+        <div class="row"><button id="submit" class="primary" disabled>Submit and reveal</button><span class="muted" id="submit-hint">Run both sides first.</span></div>
+      </div>
+
+      <div class="card hidden" id="reveal"><h2>3. Reveal</h2><div id="reveal-body"></div>
+        <div class="row"><button id="again">New round</button></div></div>
+    </div>
+  </section>
+
+  <section id="results" class="hidden"><div class="card"><h2>All rated rounds</h2><div id="results-body" class="muted">Loading…</div></div></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let round = null, poll = null;
+const freeze = {A: 0, B: 0};   // longest gap between two animation frames of this page while a side ran
+let running = null, lastFrame = performance.now();
+function frame(t) { if (running) freeze[running] = Math.max(freeze[running], Math.round(t - lastFrame)); lastFrame = t; requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
+}
+
+$('examples').onchange = e => { if (e.target.value) $('prompt').value = e.target.value; e.target.value = ''; };
+$('tab-test').onclick = () => tab('test'); $('tab-results').onclick = () => { tab('results'); results(); };
+function tab(t) { for (const x of ['test', 'results']) { $(x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); } }
+
+const CRIT = [['lag', 'Lag (5 = none)'], ['speed', 'Speed'], ['quality', 'Quality']];
+function buildRating() {
+  $('rate-grid').innerHTML = ['A', 'B'].map(s => `<div><b>${s}</b><div class="rate"><span></span>${[1,2,3,4,5].map(n => `<label>${n}</label>`).join('')}` +
+    CRIT.map(([k, name]) => `<span>${name}</span>` + [1,2,3,4,5].map(n => `<label><input type="radio" name="${s}-${k}" value="${n}"></label>`).join('')).join('') + '</div></div>').join('');
+}
+
+$('start').onclick = async () => {
+  const prompt = $('prompt').value.trim(); if (!prompt) return alert('Write a prompt first.');
+  round = await api('/api/round', {prompt, mode: $('mode').value});
+  freeze.A = freeze.B = 0;
+  for (const s of ['A', 'B']) { $('out-' + s).textContent = ''; $('status-' + s).textContent = 'Not run yet.'; $('run-' + s).disabled = s === 'B'; }
+  buildRating(); document.querySelectorAll('input[name=winner]').forEach(i => i.checked = false); $('notes').value = '';
+  $('round').classList.remove('hidden'); $('reveal').classList.add('hidden'); $('rating').classList.remove('hidden');
+  $('submit').disabled = true; $('submit-hint').textContent = 'Run both sides first.'; $('start').disabled = true;
+};
+
+for (const s of ['A', 'B']) $('run-' + s).onclick = async () => {
+  $('run-A').disabled = $('run-B').disabled = true; running = s; lastFrame = performance.now();
+  try { round = await api('/api/run', {round: round.id, side: s}); } catch (e) { alert(e.message); running = null; return; }
+  poll = setInterval(refresh, 500);
+};
+
+const STATUS = {unloading: 'Freeing memory…', loading: 'Loading the model…', answering: 'Answering…', working: 'Hermes is working…', done: 'Done.', error: 'Error.'};
+async function refresh() {
+  round = await api('/api/round/' + round.id);
+  for (const s of ['A', 'B']) {
+    const side = round.sides[s]; if (!side) continue;
+    let st = STATUS[side.status] || side.status;
+    if (side.status === 'answering' && !side.text && side.thinking_chars) st = `Thinking… (${side.thinking_chars} characters)`;
+    if (side.progress && side.progress.length && side.status === 'working') st += ' ' + side.progress[side.progress.length - 1];
+    $('status-' + s).textContent = st + (side.error ? ' ' + side.error : '');
+    $('out-' + s).textContent = side.text;
+  }
+  const cur = round.sides[running];
+  if (cur && (cur.status === 'done' || cur.status === 'error')) {
+    clearInterval(poll); running = null;
+    if (!round.sides.B) $('run-B').disabled = false;
+    if (round.sides.A && round.sides.B) { $('submit').disabled = false; $('submit-hint').textContent = ''; }
+  }
+}
+
+$('submit').onclick = async () => {
+  const pick = n => { const x = document.querySelector(`input[name="${n}"]:checked`); return x ? x.value : null; };
+  const rating = {winner: pick('winner'), notes: $('notes').value};
+  for (const s of ['A', 'B']) { rating[s] = {}; for (const [k] of CRIT) { const v = pick(`${s}-${k}`); if (!v) return alert(`Rate ${k} for ${s}.`); rating[s][k] = +v; } }
+  if (!rating.winner) return alert('Pick a winner (or tie).');
+  round = await api('/api/rate', {round: round.id, rating, freeze});
+  reveal();
+};
+
+const M = [['load_s', 'Load (s)'], ['first_token_after_load_s', 'First token after load (s)'], ['first_answer_token_s', 'First answer text (s, incl. load and thinking)'],
+  ['total_s', 'Total (s)'], ['tok_per_s', 'Generation (tok/s)'], ['tokens', 'Tokens written'], ['hermes_elapsed_s', 'Hermes task (s)'], ['tool_calls', 'Hermes tool calls'],
+  ['processor', 'CPU/GPU split'], ['cpu_avg', 'CPU avg (%)'], ['cpu_max', 'CPU max (%)'], ['free_ram_min_gb', 'Lowest free RAM (GB)']];
+function reveal() {
+  const rows = M.filter(([k]) => ['A', 'B'].some(s => (round.sides[s].metrics || {})[k] != null))
+    .map(([k, name]) => `<tr><td>${name}</td>${['A', 'B'].map(s => `<td>${(round.sides[s].metrics || {})[k] ?? ''}</td>`).join('')}</tr>`).join('');
+  const r = round.rating;
+  $('reveal-body').innerHTML = `<table><tr><th></th><th>A = ${round.models.A}</th><th>B = ${round.models.B}</th></tr>
+    <tr><td>Your ratings (lag / speed / quality)</td>${['A', 'B'].map(s => `<td>${r[s].lag} / ${r[s].speed} / ${r[s].quality}</td>`).join('')}</tr>
+    <tr><td>Longest page freeze (ms)</td><td>${freeze.A}</td><td>${freeze.B}</td></tr>${rows}</table>
+    <p>Your winner: <b>${r.winner === 'tie' ? 'tie' : r.winner + ' (' + round.models[r.winner] + ')'}</b></p>`;
+  $('rating').classList.add('hidden'); $('reveal').classList.remove('hidden');
+}
+$('again').onclick = () => { $('round').classList.add('hidden'); $('start').disabled = false; window.scrollTo(0, 0); };
+
+async function results() {
+  const t = await api('/api/results'); const names = Object.keys(t);
+  if (!names.some(n => t[n].rounds)) { $('results-body').textContent = 'No rated rounds yet.'; return; }
+  const keys = [...new Set(names.flatMap(n => [...Object.keys(t[n].ratings), ...Object.keys(t[n].metrics)]))];
+  $('results-body').innerHTML = `<table><tr><th></th>${names.map(n => `<th>${n}</th>`).join('')}</tr>
+    <tr><td>Rounds</td>${names.map(n => `<td>${t[n].rounds}</td>`).join('')}</tr>
+    <tr><td>Wins (ties)</td>${names.map(n => `<td>${t[n].wins} (${t[n].ties})</td>`).join('')}</tr>
+    ${keys.map(k => `<tr><td>${k}</td>${names.map(n => `<td>${t[n].ratings[k] ?? t[n].metrics[k] ?? ''}</td>`).join('')}</tr>`).join('')}</table>`;
+}
+</script>
+</body>
+</html>

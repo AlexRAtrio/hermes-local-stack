@@ -13,6 +13,7 @@ A small playground for local models served by [Ollama](https://ollama.com), usin
 | `chat.py` | interactive streaming chat with slash commands and tokens/sec after each reply |
 | `ask.py` | one-shot prompt from args or stdin; prints only the answer (pipe-friendly) |
 | `compare.py` | same prompt to each model in turn; writes answers plus timing to `runs/<timestamp>.md` |
+| `ab.py` | blind A/B test of two models in the browser: you rate lag, speed and quality, then see which was which |
 
 Model aliases, sampling defaults and system-prompt presets live in [`config.yaml`](config.yaml).
 Every conversation is saved as JSON in `logs/` (gitignored).
@@ -26,8 +27,14 @@ Every conversation is saved as JSON in `logs/` (gitignored).
 Requires Python 3.11+ and Ollama running on `http://localhost:11434`.
 
 ```powershell
-ollama pull qwen3.5:9b            # the default (Hermes uses it too, as qwen3.5-9b-agent)
-ollama pull qwen3.6:35b-a3b       # optional: stronger, but 22 GB and mostly on the CPU
+ollama pull qwen3.5:9b            # the default, then make the text-only qwen3.5-9b-agent from it
+ollama pull qwen3.6:35b-a3b       # optional: stronger, but 22 GB and mostly on the CPU (-> qwen3.6-agent)
+```
+
+Only text-only `-agent` builds are kept: each with a 64K context and without the vision projector, which
+crashes GPU loading here. How to make one, and then drop the vision original: hermes-delegate README, "The model".
+
+```powershell
 
 cd local-llm-lab
 python -m venv .venv
@@ -90,6 +97,26 @@ Models run one after another (they don't fit in memory together) and each one is
 unloaded when it's done. The report path is printed at the end. The first-token time
 includes loading the model into memory.
 
+### ab: blind A/B test
+
+```powershell
+python ab.py            # opens http://127.0.0.1:8780
+python ab.py --report   # tally of all rated rounds
+```
+
+Compares the two models in `config.yaml` → `ab.models`. Each round randomly makes one of them A and the
+other B, then runs them one after the other on your prompt, each loaded on its own (Ollama is emptied
+first). Use the laptop as usual while a side runs, to judge the lag. Two modes:
+
+- **Chat**: the prompt goes straight to the model (~1 min a side).
+- **Hermes task**: Hermes is switched to that model and does your prompt as a delegated research task
+  (minutes a side). Hermes stays on whichever model ran last: switch it back in hermes-console's Model tab.
+
+You rate both sides 1–5 on lag, speed and quality and pick a winner. Only then does the page show which
+model was which, with the measurements: load time, time to first token, tokens/s, CPU/GPU split, CPU load
+and lowest free RAM while it ran, and the page's own longest freeze (a direct measure of lag). Every rated
+round goes to `runs/ab.jsonl`; the Results tab and `--report` add them up.
+
 ### bench: Ollama vs llama.cpp
 
 `bench.py` sends the same requests to any OpenAI-compatible server and records time to first token
@@ -125,13 +152,14 @@ exception. A bigger batch (`-ub 2048`; Ollama uses 512) reads long prompts about
 Both servers reuse the cached instructions when a new chat starts, so a new chat costs seconds,
 not a full re-read.
 
-Models compared on Ollama, 4–5 Dec 2026, all at 64K context (TTFT in seconds; generation in tokens/s, at a
-short prompt / at 7.6K). Qwen3.5 9B and Qwen 3.6 were kept; the others were removed afterwards. `-Model` also takes a
+Models compared on Ollama, 4–12 Dec 2026, all at 64K context (TTFT in seconds; generation in tokens/s, at a
+short prompt / at 7.6K). Qwen3.5 9B, Qwen 3.6 and Qwen 4 Uncensored are kept; the others were removed afterwards. `-Model` also takes a
 `.gguf` path, for a model that isn't in Ollama.
 
 | model | file | CPU/GPU | short | cold 7.6K | new chat | follow-up | generation | AA index v5 |
 |---|---|---|---|---|---|---|---|---|
 | Qwen 4 35B-A3B (Unsloth 2-bit) | UD-IQ2_XXS, 23 GB | 82/18 | 2.7 | **12.8** | 3.2 | 3.0 | 24–32 / 22 | 25 (full precision) |
+| Qwen 4 35B-A3B Uncensored (AtomicChat, `qwen4u-agent`, kept; testing) | AD-IQ2_XXS, 23 GB | 79/21 | 2.6 | 13.3 | 3.1 | 2.6 | 19–22 / 26 | 25 (base, full precision) |
 | **Qwen3.5 9B** (`qwen3.5-9b-agent`, kept; Hermes's model) | Q4_K_M, 5.2 GB (8.5 GB loaded) | 27/73 | 2.4 | **7.2** | 2.7 | 2.5 | 23 / 20 | not listed |
 | DR Tulu 2 4B (Ai2 research agent) | Q6_K, 3.7 GB (6 GB loaded) | 0/100 | 2.2 | 4.6 | 2.5 | 2.3 | **53 / 51** | not listed |
 | Qwen 3.6 35B-A3B (`qwen3.6-agent`, kept) | Q4_K_M, 22 GB | 82/18 | 2.5 | 29.2 | 4.2 | 2.5 | **44–50 / 38–46** | not yet scored |

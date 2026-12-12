@@ -11,14 +11,14 @@ default_system: neutral    # preset name, literal text, or empty for none
 # Installed: Qwen3.5 9B (Hermes's model) and Qwen 3.6. To try another model, `ollama pull` it and add an alias here.
 models:
   qwen9:
-    name: qwen3.5:9b          # dense 9B; fits mostly on the 8 GB GPU
+    name: qwen3.5-9b-agent    # Qwen3.5 9B, text-only, 64K context; fits mostly on the 8 GB GPU
     params:
       temperature: 0.6
       top_p: 0.95
     extra_body:
       top_k: 20
   qwen:
-    name: qwen3.6:35b-a3b     # MoE: 35B total, ~3B active per token
+    name: qwen3.6-agent       # Qwen 3.6 35B-A3B (MoE, ~3B active per token), text-only, 64K context
     params:
       temperature: 0.6
       top_p: 0.95
@@ -45,3 +45,8 @@ bench_servers:
   llamacpp:
     url: http://localhost:8090/v1
     model: qwen3.6-35b-a3b         # llama-server serves one model and ignores the name
+
+# ab.py: blind A/B test of two Ollama models (lag, speed, quality), rated in the browser.
+ab:
+  models: [qwen3.5-9b-agent, qwen4u-agent]   # qwen4u-agent: Qwen 4 35B-A3B Uncensored, AtomicChat AD-IQ2_XXS, 64K context
+  port: 8780
