@@ -345,12 +345,18 @@ async function send(text) {
       if (!live) return;   // the reply finished meanwhile
       const stick = $("#messages").scrollHeight - $("#messages").scrollTop - $("#messages").clientHeight < 80;
       const opened = [...live.querySelectorAll("details")].map((d) => d.open);
+      // Thinking boxes scroll on their own: follow the stream unless the user scrolled up inside one.
+      const boxes = [...live.querySelectorAll(".reasoning")].map((b) => ({ top: b.scrollTop, follow: b.scrollHeight - b.scrollTop - b.clientHeight < 30 }));
       const fresh = document.createElement("div");
       fresh.innerHTML = messageHtml(reply, true);
       const node = fresh.firstElementChild;
       node.querySelectorAll("details").forEach((d, i) => { if (i < opened.length) d.open = opened[i]; });
       live.replaceWith(node);
       live = node;
+      node.querySelectorAll(".reasoning").forEach((b, i) => {
+        const was = boxes[i];
+        b.scrollTop = !was || was.follow ? b.scrollHeight : was.top;
+      });
       if (stick) scroll();
     });
   };
