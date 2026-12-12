@@ -157,11 +157,14 @@ Don't run the local-llm lab while tasks are coming in: they share Ollama and wou
 
 `qwen3.5-9b-agent` is `qwen3.5:9b` (Qwen3.5 9B, Q4_K_M, 5.2 GB of weights) with a 64K context and **without the
 vision projector**. Loaded it takes ~8.5 GB, ~73% of it on the 8 GB GPU, so the laptop stays usable while
-Hermes works. To rebuild it (no download):
+Hermes works. Only the text-only `-agent` models are kept (the plain vision ones were deleted). To build one from a
+fresh download:
 
 ```powershell
+ollama pull qwen3.5:9b
 ollama show qwen3.5:9b --modelfile > m.txt   # keep only the first FROM line (the weights), add PARAMETER num_ctx 65536, then:
 ollama create qwen3.5-9b-agent -f m.txt
+ollama rm qwen3.5:9b                         # the agent keeps the weights; this only drops the vision part
 ```
 
 Strip the projector from any model with vision: Ollama's memory fit doesn't count it and its image buffers, so
