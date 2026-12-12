@@ -8,7 +8,7 @@ default_system: neutral    # preset name, literal text, or empty for none
 # alias -> Ollama model name + sampling defaults.
 # `params` go straight into chat.completions.create(); `extra_body` is merged
 # into the raw JSON request (for options the openai client doesn't know about).
-# Installed: Qwen3.5 9B (Hermes's model) and Qwen 3.6. To try another model, `ollama pull` it and add an alias here.
+# Installed: Qwen3.5 9B (Hermes's model) and Qwen 4 35B-A3B Uncensored (2-bit). To try another model, `ollama pull` it and add an alias here.
 models:
   qwen9:
     name: qwen3.5-9b-agent    # Qwen3.5 9B, text-only, 64K context; fits mostly on the 8 GB GPU
@@ -17,11 +17,11 @@ models:
       top_p: 0.95
     extra_body:
       top_k: 20
-  qwen:
-    name: qwen3.6-agent       # Qwen 3.6 35B-A3B (MoE, ~3B active per token), text-only, 64K context
+  qwen4u:
+    name: qwen4u-agent        # Qwen 4 35B-A3B Uncensored (AtomicChat AD-IQ2_XXS, 23 GB, mostly on the CPU), 64K context
     params:
-      temperature: 0.6
-      top_p: 0.95
+      temperature: 0.7
+      top_p: 0.9
     extra_body:
       top_k: 20
 
@@ -44,7 +44,7 @@ bench_servers:
     model: qwen3.5-9b-agent        # qwen3.5:9b with a 64K context, text-only, as Hermes uses it
   llamacpp:
     url: http://localhost:8090/v1
-    model: qwen3.6-35b-a3b         # llama-server serves one model and ignores the name
+    model: qwen3.5-9b              # llama-server serves one model and ignores the name
 
 # ab.py: blind A/B test of two Ollama models (lag, speed, quality), rated in the browser.
 ab:
