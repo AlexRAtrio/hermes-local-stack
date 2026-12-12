@@ -172,11 +172,14 @@ loading can fail with `CUDA error: out of memory` even with `OLLAMA_GPU_OVERHEAD
 set). The console's Model tab doesn't do this for you.
 
 Why this model (tested 4–5 Dec 2026; numbers in the local-llm-lab README):
-- **Qwen 3.6 35B-A3B** (`qwen3.6-agent`, 22 GB, still installed) is the stronger model, but it runs ~82% on the
+- **Qwen 3.6 35B-A3B** (22 GB, removed 12 Dec 2026) is a stronger model, but it runs ~82% on the
   CPU and needs 22 GB of RAM (as did the 2-bit Qwen 4 below). With Chrome open only ~6–10 GB is free, so Windows
   swapped and the laptop became nearly unusable. Reading a 7.6K-token prompt took ~29 s, and a long research task
-  on Qwen 4 ran past the 15-minute budget (two context compactions alone took ~7.5 min). Switch back with the
-  console's Model tab if RAM is free.
+  on Qwen 4 ran past the 15-minute budget (two context compactions alone took ~7.5 min).
+- **Qwen 4 35B-A3B Uncensored** (AtomicChat, `qwen4u-agent`, 2-bit AD-IQ2_XXS, 23 GB; tested 12 Dec 2026) is
+  still installed, to pick in the console's Model tab when RAM is free. Same pattern: ~79% on the CPU, ~60 s
+  to load, 13 s to read the 7.6K-token prompt, 19–26 tok/s; a short Hermes task took 90 s (4 tool calls).
+  Ollama imports its two GGUF shards directly (two `FROM` lines) but refuses its optional LoRA adapter.
 - **Qwen3.5 9B** read the same prompt in ~7 s, writes ~23 tok/s, and finished a 5-part research task in 3 min
   (5 tool calls) with CPU at 26–72% and no swapping.
 - **DR Tulu 2 4B** (Ai2's research model, Q6_K) ran fully on the GPU at ~53 tok/s and searched quickly, but

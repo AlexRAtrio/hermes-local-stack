@@ -77,7 +77,7 @@ def footer(canvas, doc):
 
 s = [
     Paragraph("Hermes Agent cheat sheet", title),
-    Paragraph("Hermes runs isolated in the Docker container <b>hermes-box</b>: Qwen 3.6 35B-A3B on Ollama "
+    Paragraph("Hermes runs isolated in the Docker container <b>hermes-box</b>: Qwen3.5 9B on Ollama "
               "(on Windows, GPU), Tavily web search, its own headless browser, a Linux terminal. It can't see "
               "your Windows files, browser logins or home network. Files it downloads or makes for you go to "
               "C:\\src\\hermes-work\\downloads, the one shared folder. Setup and details: "
