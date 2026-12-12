@@ -180,6 +180,13 @@ Why this model (tested 4–5 Dec 2026; numbers in the local-llm-lab README):
   still installed, to pick in the console's Model tab when RAM is free. Same pattern: ~79% on the CPU, ~60 s
   to load, 13 s to read the 7.6K-token prompt, 19–26 tok/s; a short Hermes task took 90 s (4 tool calls).
   Ollama imports its two GGUF shards directly (two `FROM` lines) but refuses its optional LoRA adapter.
+  **`qwen4u-vision`** is the same model plus the base release's vision projector
+  (`mmproj-Qwen4-35B-A3B-F16.gguf`, 0.9 GB, from the same Hugging Face repo): three `FROM` lines (the two
+  shards under their llama.cpp names, then the projector). `FROM qwen4u-agent` plus a projector line silently
+  drops the projector. It loads (82/18 CPU/GPU); an image costs ~280 tokens at 640×400; it read shapes and text
+  correctly. In the console chat, "find the price of the product in this image and total the order" took
+  116 s (2 searches, 1 page read): right product, right quantity, sourced answer. The uncensoring was tested on
+  text only by AtomicChat; the projector is unchanged from the original model.
 - **Qwen3.5 9B** read the same prompt in ~7 s, writes ~23 tok/s, and finished a 5-part research task in 3 min
   (5 tool calls) with CPU at 26–72% and no swapping.
 - **Qwen3.5 4B** (`qwen3.5-4b-agent`, installed, tested 12 Dec 2026) runs fully on the GPU (5 GB), writes
