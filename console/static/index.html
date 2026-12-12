@@ -63,11 +63,16 @@
             and none of your files or accounts.</p>
           <p class="muted">Each message runs a new Hermes turn that resumes the conversation, so replies take
             at least ~20 s, more with tools. Shift+Enter for a new line.</p>
+          <p class="muted">📎 Attach, paste or drop an image to ask about it. That needs a vision model
+            (qwen4u-vision) loaded in the Model tab.</p>
         </div>
       </div>
+      <div id="attach-preview" hidden></div>
       <form id="chat-form">
-        <textarea id="chat-input" rows="3" placeholder="Ask Hermes… (Enter to send)"></textarea>
+        <textarea id="chat-input" rows="3" placeholder="Ask Hermes… (Enter to send; paste or drop an image)"></textarea>
         <div class="col">
+          <button type="button" id="btn-attach" title="Attach an image (needs a vision model)">📎 Image</button>
+          <input type="file" id="attach-file" accept="image/png,image/jpeg,image/webp" hidden>
           <button type="submit" id="btn-send" class="primary">Send</button>
           <button type="button" id="btn-stop" hidden>Stop</button>
         </div>

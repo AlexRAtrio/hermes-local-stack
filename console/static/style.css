@@ -92,6 +92,11 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 8px; }
 #chat-form textarea { flex: 1; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--bg); color: var(--text); resize: vertical; }
 #chat-form .col { display: flex; flex-direction: column; gap: 6px; }
+#attach-preview[hidden] { display: none; }
+#attach-preview { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; font-size: 12.5px; color: var(--muted); }
+#attach-preview img { max-height: 64px; max-width: 120px; border-radius: 6px; border: 1px solid var(--line); }
+.chat-main.dragging { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.msg img.attached { display: block; max-width: 260px; max-height: 200px; border-radius: 8px; margin-bottom: 6px; }
 .step { margin: 4px 0; font-size: 12.5px; }
 .step summary { margin: 0; color: var(--text); }
 .thinking-block summary { color: var(--muted); }

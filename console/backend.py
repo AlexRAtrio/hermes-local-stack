@@ -21,6 +21,8 @@ GUARD = "http://127.0.0.1:11435"
 MIN_CTX = 65536           # Hermes refuses to start with less context than this
 CHAT_TOOLSETS = "web,terminal,file,browser,code_execution,todo"
 WORKDIR = "/opt/data/workspace"
+IMAGE_DIR = WORKDIR + "/.console-images"   # images attached in the console chat, readable by Hermes
+IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -216,7 +218,7 @@ def models() -> list[dict]:
                     "quant": (m.get("details") or {}).get("quantization_level", ""),
                     "family": (m.get("details") or {}).get("family", ""),
                     "max_ctx": max_ctx, "num_ctx": int(num_ctx.group(1)) if num_ctx else 0,
-                    "tools": "tools" in caps, "thinking": "thinking" in caps,
+                    "tools": "tools" in caps, "thinking": "thinking" in caps, "vision": "vision" in caps,
                     "current": bool(current) and same_model(name, current)})
     return out
 
@@ -255,6 +257,13 @@ def switch_model(name: str, force: bool = False) -> list[str]:
     old = delegate_model()
     dexec("hermes", "config", "set", "model.default", target, timeout=60)
     steps.append(f"Hermes config: model.default = {target}.")
+    # "native": images go to the model itself (attachments, browser screenshots). A text-only model stays on
+    # "auto", which never sends it an image.
+    mode = "native" if info["vision"] else "auto"
+    dexec("hermes", "config", "set", "agent.image_input_mode", mode, timeout=60)
+    steps.append(f"Hermes config: agent.image_input_mode = {mode} ("
+                 + ("the model sees attached images itself)." if info["vision"] else "the model can't see images).")
+                 )
     set_env_value("DELEGATE_MODEL", target)
     steps.append("hermes-delegate .env: DELEGATE_MODEL updated (keep-warm and the desktop icon follow it).")
     if not same_model(old, target):
@@ -571,6 +580,30 @@ def dispatch(self, kind, admission, payload):
         return
     return _dispatch(self, kind, admission, payload)
 gateway_chat_view.GatewayChatView._dispatch_event = dispatch
+# An image attached in the console (HERMES_CONSOLE_IMAGE, a path in the container): `hermes chat` refuses
+# --image in gateway mode, so stage it on the session the way Hermes's own clients do (image.attach_bytes)
+# and send it with the message as an attachment. The gateway then routes it (native for a vision model).
+import base64, mimetypes
+_submit = gateway_chat_view.GatewayChatView.submit
+async def submit(self, text):
+    img = os.environ.pop('HERMES_CONSOLE_IMAGE', '')
+    if not img:
+        return await _submit(self, text)
+    mime = mimetypes.guess_type(img)[0] or 'image/jpeg'
+    with open(img, 'rb') as f:
+        url = 'data:%s;base64,%s' % (mime, base64.b64encode(f.read()).decode())
+    staged = await self.client.rpc('image.attach_bytes', session_id=self.session_id, content_base64=url)
+    rpc = self.client.rpc
+    async def rpc_with_image(method, **kw):
+        if method == 'prompt.submit':
+            kw['attachments'] = [{'path': staged['path'], 'mime': staged['mime']}]
+        return await rpc(method, **kw)
+    self.client.rpc = rpc_with_image
+    try:
+        return await _submit(self, text)
+    finally:
+        self.client.rpc = rpc
+gateway_chat_view.GatewayChatView.submit = submit
 from hermes_cli.main import main
 sys.exit(main())
 """
@@ -587,35 +620,62 @@ class ChatRunner:
         self._pid = ""
         self._stopped = False
 
-    def command(self, resume: str) -> list[str]:
+    def command(self, resume: str, image: str = "") -> list[str]:
         # Runs Hermes the way its own launcher does, plus REASONING_PATCH (thinking events). PID comes first
         # so Stop can kill the process inside the container.
         inner = ('echo "PID $$"; SITE=$(echo /opt/hermes/.venv/lib/python3*/site-packages); '
                  'export PYTHONPATH="/opt/hermes:$SITE" HERMES_SITE="$SITE"; '
                  'exec /opt/hermes/.venv/bin/python -P -c "$0" chat --query-file - --oneshot '
-                 f'--format stream-json --source tui -t {CHAT_TOOLSETS}' + (' --resume "$1"' if resume else ''))
-        return ["docker", "exec", "-i", "-u", "hermes", "-w", WORKDIR, "-e", "HOME=/opt/data", CONTAINER,
+                 f'--format stream-json --source tui -t {CHAT_TOOLSETS}' + (' --resume "$1"' if resume else '')
+                 )
+        return ["docker", "exec", "-i", "-u", "hermes", "-w", WORKDIR, "-e", "HOME=/opt/data",
+                *(["-e", f"HERMES_CONSOLE_IMAGE={image}"] if image else []), CONTAINER,
                 "sh", "-c", inner, REASONING_PATCH, *([resume] if resume else [])]
 
-    def turn(self, chat_id: str | None, message: str):
+    def vision_model(self) -> str:
+        """The model Hermes uses, if it can see images; raises Error otherwise."""
+        current = hermes_model()
+        if "vision" not in (ollama("/api/show", {"model": current}).get("capabilities") or []):
+            raise Error(f"{current} can't see images. Load a vision model (qwen4u-vision) in the Model tab, "
+                        "then send the image again.")
+        return current
+
+    def upload(self, data: bytes, ext: str) -> str:
+        """Copy an attached image into the container, where Hermes reads it; returns its path there."""
+        path = f"{IMAGE_DIR}/{time.strftime('%Y%m%d-%H%M%S')}-{os.urandom(3).hex()}.{ext}"
+        p = subprocess.run(["docker", "exec", "-i", "-u", "hermes", CONTAINER, "sh", "-c",
+                            'mkdir -p "$(dirname "$0")" && cat > "$0"', path],
+                           input=data, capture_output=True, timeout=60, creationflags=NO_WINDOW)
+        if p.returncode != 0:
+            raise Error("couldn't copy the image into hermes-box: " + p.stderr.decode(errors="replace")[-300:])
+        return path
+
+    def turn(self, chat_id: str | None, message: str, image: dict | None = None):
+        """image: {"data": bytes, "type": "image/jpeg", "thumb": small data: URL shown in the chat}."""
         if not self._busy.acquire(blocking=False):
             raise Error("Hermes is still answering another message; wait or press Stop.")
         try:
+            path = ""
+            if image:
+                self.vision_model()
+                path = self.upload(image["data"], IMAGE_TYPES[image["type"]])
+                message = message or "What's in this image?"
             chat = self.store.get(chat_id) if chat_id else self.store.new(message)
             yield {"type": "chat", "id": chat["id"], "title": chat["title"]}
-            chat["messages"].append({"role": "user", "text": message, "at": time.time()})
+            chat["messages"].append({"role": "user", "text": message, "at": time.time(),
+                                     **({"thumb": image.get("thumb", "")} if image else {})})
             reply = {"role": "hermes", "text": "", "parts": [], "at": time.time()}
             chat["messages"].append(reply)
             self.store.save(chat)
-            yield from self._run(chat, reply, message)
+            yield from self._run(chat, reply, message, path)
         finally:
             self._proc, self._pid, self._stopped = None, "", False
             self._busy.release()
 
-    def _run(self, chat: dict, reply: dict, message: str):
+    def _run(self, chat: dict, reply: dict, message: str, image: str = ""):
         self._stopped = False
         self._proc = subprocess.Popen(
-            self.command(chat.get("hermes_session", "")), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self.command(chat.get("hermes_session", ""), *([image] if image else [])), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
         self._proc.stdin.write(message)
         self._proc.stdin.close()

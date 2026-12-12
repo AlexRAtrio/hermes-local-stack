@@ -9,11 +9,14 @@ so other websites open in your browser can't drive it (no CSRF, no DNS rebinding
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import hmac
 import json
 import logging
 import mimetypes
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -58,6 +61,24 @@ STATIC = ROOT / "static"
 log = logging.getLogger("console")
 
 store = backend.ChatStore(ROOT / "data" / "chats")
+
+
+def parse_image(raw) -> dict | None:
+    """The image attached to a chat message: {"type", "data" (base64), "thumb" (small JPEG data: URL)}."""
+    if not raw:
+        return None
+    if not isinstance(raw, dict) or raw.get("type") not in backend.IMAGE_TYPES:
+        raise ValueError("attach a JPEG, PNG or WebP image")
+    try:
+        data = base64.b64decode(str(raw.get("data", "")), validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError("the image didn't arrive intact; attach it again") from None
+    if not 0 < len(data) <= 12 << 20:
+        raise ValueError("the image is empty or over 12 MB")
+    thumb = str(raw.get("thumb", ""))
+    if not re.fullmatch(r"data:image/jpeg;base64,[A-Za-z0-9+/=]{1,400000}", thumb):
+        thumb = ""
+    return {"type": raw["type"], "data": data, "thumb": thumb}
 chat = backend.ChatRunner(store)
 
 
@@ -176,7 +197,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/claude-ai/import":
             return self._import_claude_ai()
-        length = min(int(self.headers.get("Content-Length") or 0), 200_000)
+        limit = 16 << 20 if self.path == "/api/chat" else 200_000   # chat messages can carry an image
+        length = min(int(self.headers.get("Content-Length") or 0), limit)
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -219,10 +241,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _chat(self, body: dict) -> None:
         message = str(body.get("message", "")).strip()
-        if not message:
+        try:
+            image = parse_image(body.get("image"))
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        if not message and not image:
             return self._send(400, {"error": "empty message"})
         try:
-            events = chat.turn(body.get("chat_id") or None, message)
+            events = chat.turn(body.get("chat_id") or None, message, image)
             first = next(events)
         except backend.Error as e:
             return self._send(409, {"error": str(e)})

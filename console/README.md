@@ -6,7 +6,7 @@ directly**, without Claude in between. Part of [local-ai-stack](https://github.c
 | tab | what it does |
 |---|---|
 | **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load / unload the model. Last delegated tasks. |
-| **Chat** | Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
+| **Chat** | Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **📎 Image**: attach, paste or drop an image to ask about it (needs a vision model such as `qwen4u-vision`). Hermes can then search the web or use the terminal about it. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
 | **Model** | The Ollama models already downloaded, and a one-click switch of the model behind Hermes (see below). |
 | **Savings** | Claude tokens saved by delegating, with the per-task table (from `usage.py --json` in hermes-delegate, which replays each task's steps from Hermes's session), and that saving as a share of your Claude usage over the same period. Claude Code is read from its local logs in `~/.claude/projects`. claude.ai is estimated from a data export you import on that tab (claude.ai → Settings → Privacy → Export data). The export has no token counts, so they're estimated from message lengths. Only daily totals are kept, in `data/claude_ai_usage.json`. |
 | **Guide** | What you can do, what you can change and where, how the parts fit together. |
@@ -81,6 +81,13 @@ container as the `hermes` user. Two details:
   and runs Hermes through a ten-line wrapper (`REASONING_PATCH` in [backend.py](backend.py)) that forwards the
   gateway's `reasoning.delta` events. Hermes itself is unchanged; if an update renames what the wrapper hooks,
   chat still works, just without thinking.
+- **Images.** `hermes chat` refuses `--image` in gateway mode. The page shrinks the image to at most 1280 px
+  (JPEG). The console copies it into the container (`/opt/data/workspace/.console-images`), and the same wrapper
+  stages it on the session with the gateway's `image.attach_bytes` and sends it with the message as an
+  attachment, which is how Hermes's own apps do it. If the current model can't see images, the console says so
+  instead of sending. Switching models in the Model tab also sets `agent.image_input_mode`: `native` for a
+  vision model (the model sees attachments and browser screenshots itself), `auto` otherwise (a text-only
+  model is never sent an image).
 - **No approval prompts in one-shot mode.** Nobody is there to answer them, so hermes-delegate's container sets
   `approvals.single_query_mode: approve`: commands Hermes rates as risky (`python3 -c ...`, `execute_code`)
   just run, inside the sandbox. Switch with `HERMES_ONESHOT_APPROVALS` in hermes-delegate's

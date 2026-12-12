@@ -79,7 +79,7 @@ class FakeRunner(backend.ChatRunner):
         super().__init__(store)
         self.script, self.resumes = script, []
 
-    def command(self, resume):
+    def command(self, resume, image=""):
         self.resumes.append(resume)
         return [sys.executable, str(self.script)] + ([resume] if resume else [])
 
@@ -210,3 +210,32 @@ def test_claude_ai_export_estimate(tmp_path, monkeypatch):
         raise AssertionError("should refuse")
     except backend.Error as e:
         assert "conversations.json" in str(e)
+
+
+def test_image_attachments(tmp_path):
+    import base64
+    png = base64.b64encode(b"\x89PNG fake").decode()
+    img = console.parse_image({"type": "image/png", "data": png, "thumb": "javascript:alert(1)"})
+    assert img["data"] == b"\x89PNG fake" and img["thumb"] == ""          # unsafe thumbnail dropped
+    assert console.parse_image(None) is None
+    for bad in ({"type": "image/svg+xml", "data": png}, {"type": "image/png", "data": "!!not base64"}):
+        try:
+            console.parse_image(bad)
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+
+    class NoVision(backend.ChatRunner):
+        def vision_model(self):
+            raise backend.Error("qwen3.5-9b-agent can't see images")
+    runner = NoVision(backend.ChatStore(tmp_path / "chats"))
+    try:
+        next(runner.turn(None, "what's this?", img))
+        raise AssertionError("should refuse")
+    except backend.Error as e:
+        assert "can't see images" in str(e)
+    assert runner.store.list() == []                                       # nothing saved
+
+    cmd = backend.ChatRunner(None).command("", "/opt/data/workspace/.console-images/x.jpg")
+    assert "HERMES_CONSOLE_IMAGE=/opt/data/workspace/.console-images/x.jpg" in cmd and "--image" not in cmd[cmd.index("-c") + 1]
+    compile(backend.REASONING_PATCH, "patch", "exec")

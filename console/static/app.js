@@ -174,7 +174,7 @@ async function loadModels() {
       ${ms.map((m) => {
         const why = !m.tools ? "no tool calling" : m.max_ctx && m.max_ctx < 65536 ? "context too small" : "";
         return `<tr class="${m.current ? "current" : ""}">
-          <td><b>${esc(m.name)}</b><div class="muted small">${esc(m.family)} ${esc(m.quant)}${m.thinking ? " · thinking" : ""}</div></td>
+          <td><b>${esc(m.name)}</b><div class="muted small">${esc(m.family)} ${esc(m.quant)}${m.thinking ? " · thinking" : ""}${m.vision ? " · vision" : ""}</div></td>
           <td class="num">${m.gb} GB</td><td>${esc(m.params)}</td>
           <td class="num">${m.num_ctx ? num(m.num_ctx) : "default"} / ${m.max_ctx ? num(m.max_ctx) : "?"}</td>
           <td>${m.tools ? "yes" : "no"}</td>
@@ -286,7 +286,10 @@ function workingHtml(m) {
 }
 
 function messageHtml(m, live) {
-  if (m.role === "user") return `<div class="msg user">${md(m.text)}</div>`;
+  if (m.role === "user") {
+    const img = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.thumb || "") ? `<img class="attached" src="${m.thumb}" alt="attached image">` : "";
+    return `<div class="msg user">${img}${md(m.text)}</div>`;
+  }
   const meta = [m.seconds ? `${Math.round(m.seconds)} s` : "", m.tokens?.total ? `${num(m.tokens.total)} tokens (local)` : ""].filter(Boolean).join(" · ");
   return `<div class="msg hermes${live ? " live" : ""}">${partsHtml(m, live)}
     ${live ? workingHtml(m) : ""}
@@ -326,12 +329,12 @@ function newChat() {
   $("#chat-input").focus();
 }
 
-async function send(text) {
+async function send(text, image) {
   sending = true;
   $("#btn-send").disabled = true;
   $("#btn-stop").hidden = false;
   $(".empty", $("#messages"))?.remove();
-  $("#messages").insertAdjacentHTML("beforeend", messageHtml({ role: "user", text }));
+  $("#messages").insertAdjacentHTML("beforeend", messageHtml({ role: "user", text: text || (image ? "What's in this image?" : ""), thumb: image?.thumb }));
   const reply = { role: "hermes", text: "", parts: [], started: Date.now() };
   $("#messages").insertAdjacentHTML("beforeend", messageHtml(reply, true));
   let live = $("#messages .live");
@@ -370,7 +373,7 @@ async function send(text) {
   try {
     const r = await fetch("/api/chat", {
       method: "POST", headers: { "X-Console-Key": KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, message: text }),
+      body: JSON.stringify({ chat_id: chatId, message: text, image }),
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const reader = r.body.getReader();
@@ -432,10 +435,57 @@ $("#btn-stop").onclick = () => api("/api/chat/stop", {}).catch((e) => toast(e.me
 $("#chat-form").onsubmit = (ev) => {
   ev.preventDefault();
   const text = $("#chat-input").value.trim();
-  if (!text || sending) return;
+  if ((!text && !attached) || sending) return;
   $("#chat-input").value = "";
-  send(text);
+  const image = attached;
+  setAttachment(null);
+  send(text, image);
 };
+
+// Image attachments: shrunk in the page (a phone photo would cost thousands of tokens on a mostly-CPU model),
+// sent as JPEG with a small thumbnail that the chat keeps for display.
+let attached = null;
+function setAttachment(a) {
+  attached = a;
+  $("#attach-preview").hidden = !a;
+  $("#attach-preview").innerHTML = a ? `<img src="${a.thumb}" alt=""><span>${esc(a.label)}</span><button type="button" class="x" title="Remove">×</button>` : "";
+  if (a) $("#attach-preview .x").onclick = () => setAttachment(null);
+}
+function shrink(img, max, quality) {
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);   // transparent PNGs: white, not black
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return { url: c.toDataURL("image/jpeg", quality), w: c.width, h: c.height };
+}
+async function attachFile(file) {
+  if (!file || !/^image\/(png|jpeg|webp|gif|bmp)$/.test(file.type)) return toast("Attach a PNG, JPEG or WebP image.", true);
+  const src = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((ok, fail) => { img.onload = ok; img.onerror = () => fail(new Error("couldn't read that image")); img.src = src; });
+    const full = shrink(img, 1280, 0.9), thumb = shrink(img, 320, 0.75);
+    setAttachment({ type: "image/jpeg", data: full.url.split(",")[1], thumb: thumb.url,
+                    label: `${file.name || "pasted image"} · ${full.w}×${full.h}` });
+    $("#chat-input").focus();
+  } catch (e) { toast(e.message, true); } finally { URL.revokeObjectURL(src); }
+}
+$("#btn-attach").onclick = () => $("#attach-file").click();
+$("#attach-file").onchange = (ev) => { attachFile(ev.target.files[0]); ev.target.value = ""; };
+$("#chat-input").addEventListener("paste", (ev) => {
+  const item = [...(ev.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
+  if (item) { ev.preventDefault(); attachFile(item.getAsFile()); }
+});
+const chatMain = $("#chat-form").closest(".chat-main");
+chatMain.addEventListener("dragover", (ev) => { if ([...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); chatMain.classList.add("dragging"); } });
+chatMain.addEventListener("dragleave", (ev) => { if (!chatMain.contains(ev.relatedTarget)) chatMain.classList.remove("dragging"); });
+chatMain.addEventListener("drop", (ev) => {
+  chatMain.classList.remove("dragging");
+  const file = [...(ev.dataTransfer?.files || [])].find((f) => f.type.startsWith("image/"));
+  if (file) { ev.preventDefault(); attachFile(file); }
+});
 $("#chat-input").onkeydown = (ev) => {
   if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#chat-form").requestSubmit(); }
 };
