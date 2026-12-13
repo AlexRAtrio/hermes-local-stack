@@ -156,8 +156,8 @@ Don't run the local-llm lab while tasks are coming in: they share Ollama and wou
 ### The model
 
 `qwen3.5-9b-agent` is `qwen3.5:9b` (Qwen3.5 9B, Q4_K_M, 5.2 GB of weights) with a 64K context and **without the
-vision projector**. Loaded it takes ~8.5 GB, ~73% of it on the 8 GB GPU, so the laptop stays usable while
-Hermes works. Only the text-only `-agent` models are kept (the plain vision ones were deleted). To build one from a
+vision projector**. Loaded it takes ~7.4 GB, ~85% of it on the 8 GB GPU (~8.5 GB and 73% before the
+cache setting below). Only the text-only `-agent` models are kept (the plain vision ones were deleted). To build one from a
 fresh download:
 
 ```powershell
@@ -166,6 +166,19 @@ ollama show qwen3.5:9b --modelfile > m.txt   # keep only the first FROM line (th
 ollama create qwen3.5-9b-agent -f m.txt
 ollama rm qwen3.5:9b                         # the agent keeps the weights; this only drops the vision part
 ```
+
+Settings that keep the laptop usable while a model runs (13 Dec 2026):
+
+- **`OLLAMA_KV_CACHE_TYPE=q8_0`** and **`OLLAMA_FLASH_ATTENTION=1`** (user environment variables; restart
+  Ollama after changing them). The 64K context's cache takes about half the memory, so more of the model fits
+  on the GPU: the 9B went from 27% to 15% on the CPU and from ~23 to ~31 tok/s, reading the 7.6K-token
+  prompt in 5.8 s instead of 10 s. Qwen 4 Uncensored still loads and reads images (79/21 CPU/GPU).
+- **CPU thread caps** (`num_thread`, set with `ollama create <m> --from <m>` or the API's `parameters`):
+  4 on `qwen3.5-9b-agent`, 6 on `qwen4u-agent` and `qwen4u-vision`, so Windows keeps free cores. The 9B
+  lost nothing; Qwen 4 writes ~21 tok/s instead of ~28. Rebuilding a model from a fresh download drops
+  these; set them again.
+- The display is part of the problem: the projector (HDMI) is driven by the RTX 4070, so anything on it
+  waits while the model keeps that GPU busy. These settings shorten that, but can't remove it.
 
 Strip the projector from any model with vision: Ollama's memory fit doesn't count it and its image buffers, so
 loading can fail with `CUDA error: out of memory` even with `OLLAMA_GPU_OVERHEAD=2147483648` (2 GB headroom, also
