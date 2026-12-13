@@ -152,7 +152,7 @@ Both servers reuse the cached instructions when a new chat starts, so a new chat
 not a full re-read.
 
 Models compared on Ollama, 4–12 Dec 2026, all at 64K context (TTFT in seconds; generation in tokens/s, at a
-short prompt / at 7.6K). Qwen3.5 9B, Qwen3.5 4B and Qwen 4 Uncensored are kept; the others (Qwen 3.6 included) were removed afterwards. `-Model` also takes a
+short prompt / at 7.6K). Qwen3.5 9B and Qwen 4 Uncensored are kept; the others (Qwen 3.6 included) were removed afterwards. `-Model` also takes a
 `.gguf` path, for a model that isn't in Ollama.
 
 | model | file | CPU/GPU | short | cold 7.6K | new chat | follow-up | generation | AA index v5 |
@@ -160,7 +160,7 @@ short prompt / at 7.6K). Qwen3.5 9B, Qwen3.5 4B and Qwen 4 Uncensored are kept; 
 | Qwen 4 35B-A3B (Unsloth 2-bit) | UD-IQ2_XXS, 23 GB | 82/18 | 2.7 | **12.8** | 3.2 | 3.0 | 24–32 / 22 | 25 (full precision) |
 | Qwen 4 35B-A3B Uncensored (AtomicChat, `qwen4u-agent`, kept; `qwen4u-vision` = same + image input) | AD-IQ2_XXS, 23 GB | 79/21 | 2.6 | 13.3 | 3.1 | 2.6 | 19–22 / 26 | 25 (base, full precision) |
 | **Qwen3.5 9B** (`qwen3.5-9b-agent`, kept; Hermes's model) | Q4_K_M, 5.2 GB (8.5 GB loaded) | 27/73 | 2.4 | **7.2** | 2.7 | 2.5 | 23 / 20 | not listed |
-| Qwen3.5 4B (`qwen3.5-4b-agent`, kept) | Q4_K_M, 2.6 GB (5 GB loaded) | 0/100 | 2.9 | 7.9 | 3.7 | 4.9 | **53 / 40** | not listed |
+| Qwen3.5 4B (removed) | Q4_K_M, 2.6 GB (5 GB loaded) | 0/100 | 2.9 | 7.9 | 3.7 | 4.9 | **53 / 40** | not listed |
 | DR Tulu 2 4B (Ai2 research agent) | Q6_K, 3.7 GB (6 GB loaded) | 0/100 | 2.2 | 4.6 | 2.5 | 2.3 | **53 / 51** | not listed |
 | Qwen 3.6 35B-A3B (removed) | Q4_K_M, 22 GB | 82/18 | 2.5 | 29.2 | 4.2 | 2.5 | **44–50 / 38–46** | not yet scored |
 | Hermes 4 14B | Q4_K_M, 9 GB (max 40K) | 62/38 | 2.6 | 14.6 | 3.4 | 3.9 | 6.5 / 4 | not listed |
