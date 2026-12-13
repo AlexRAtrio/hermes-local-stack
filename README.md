@@ -28,7 +28,7 @@ This repo is the index; the code lives in the repos below, all tagged with the t
 | | |
 |---|---|
 | Everything in one place | **Hermes Console** desktop icon (green H = model loaded, gray = not) |
-| The model | `qwen3.5-9b-agent`: Qwen3.5 9B (Q4_K_M, ~8.5 GB loaded, mostly on the GPU), 64K context, text-only. Also installed, to load from the console: Qwen 4 35B-A3B Uncensored (2-bit, 23 GB, mostly on the CPU, so the laptop lags while it runs). Why, and the comparison with DR Tulu 2, Qwen 4 (2-bit), Hermes 4 14B and Devstral Small 2: hermes-delegate and local-llm-lab READMEs |
+| The model | `qwen3.5-9b-agent`: Qwen3.5 9B (Q4_K_M, ~7.4 GB loaded, 85% on the GPU), 64K context, text-only. Also installed, to load from the console: Qwen 4 35B-A3B Uncensored (2-bit, 23 GB, mostly on the CPU, so the laptop lags while it runs), plain or with image input (`qwen4u-vision`). Why, and the comparison with DR Tulu 2, Qwen 4 (2-bit), Hermes 4 14B and Devstral Small 2: hermes-delegate and local-llm-lab READMEs |
 | From the Mac or phone | Tailscale on, same account → `https://your-pc.your-tailnet.ts.net:8443` |
 | Load / unload the model | Console → Overview |
 | Hermes from Claude | Ask Claude to "use Hermes" for web research or a small code job |
