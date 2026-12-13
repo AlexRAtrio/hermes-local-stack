@@ -189,10 +189,10 @@ Why this model (tested 4–5 Dec 2026; numbers in the local-llm-lab README):
   text only by AtomicChat; the projector is unchanged from the original model.
 - **Qwen3.5 9B** read the same prompt in ~7 s, writes ~23 tok/s, and finished a 5-part research task in 3 min
   (5 tool calls) with CPU at 26–72% and no swapping.
-- **Qwen3.5 4B** (`qwen3.5-4b-agent`, installed, tested 12 Dec 2026) runs fully on the GPU (5 GB), writes
+- **Qwen3.5 4B** (`qwen3.5-4b-agent`, tested 12 Dec 2026, removed 13 Dec) runs fully on the GPU (5 GB), writes
   40–53 tok/s and reads the 7.6K-token prompt in 6–9 s. In Hermes: the research task in 2.5 min (8 tool
   calls) but with two wrong details (tool-call format, GGUF availability); a short lookup in 49 s, correct.
-  The 9B stays the default; switch to the 4B in the console's Model tab when you want the lighter one.
+  No clear advantage over the 9B, so it was removed.
 - **DR Tulu 2 4B** (Ai2's research model, Q6_K) ran fully on the GPU at ~53 tok/s and searched quickly, but
   can't do Hermes's context compaction: asked to summarise, it emitted a broken tool call and Hermes hung. It
   was trained for its own 2-tool harness, not a general agent. Removed.
