@@ -1,0 +1,219 @@
+# hermes-delegate
+
+An MCP server that lets Claude (on your phone, another computer, claude.ai) hand self-contained
+**research and small scripting tasks** to [Hermes Agent](https://github.com/NousResearch/hermes-agent)
+running on this laptop with a local model (Qwen3.5 9B on Ollama; see "The model" below). The goal is to save Claude
+usage: Claude spends tokens on a short brief and the final answer instead of on every search and page read.
+
+Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack). For a status page, model switching,
+the savings report and a direct chat with Hermes, use [hermes-console](https://github.com/AlexRAtrio/hermes-console)
+(the **Hermes Console** icon on the desktop).
+
+Hermes runs inside an isolated Docker container (**hermes-box**), so it can have a terminal, files,
+code execution and a browser without access to your files, accounts or home network.
+
+```
+Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
+                                                              |
+  Docker container hermes-box ---------------------------------+------------------------------
+  | delegate server (root, only setuid/setgid/kill capabilities; holds the token)             |
+  |   runs each task as:  hermes chat --oneshot -t web,terminal,file,browser,code_execution,todo            |
+  |   as user "hermes" (no capabilities), home = Docker volume hermes-data                   |
+  | egress firewall: internet yes; home network, Tailscale devices, other laptop ports no    |
+  -------------------------------------------------------------------------------------------
+        | only door to the laptop: host.docker.internal:11435
+        v
+  Windows: host_helper.py (Task Scheduler) = ollama-guard (11435 -> Ollama, model use only)
+                                            + keep-warm + keep-awake
+           Ollama 127.0.0.1:11434 (GPU)     Tavily (web search) over the internet
+```
+
+## Tools Claude sees
+
+| tool | what it does |
+|---|---|
+| `delegate_task(task, wait_seconds=50, max_chars=8000)` | Queue a task; returns the answer if it finishes within the wait, else a `task_id` |
+| `get_task_result(task_id, wait_seconds=50)` | Wait up to 55 s more and return the status or the answer |
+| `list_tasks(limit=10)` | Recent tasks and their status |
+| `cancel_task(task_id)` | Stop a queued or running task |
+
+What Claude reads about Hermes is in [server.py](server.py) (`WHEN`, `BRIEF`, `TRUST`). It goes into the
+`delegate_task` description, because every client shows Claude that, and into the server instructions,
+which only some clients show. The guidance covers three things:
+
+- **When to delegate:** first choice for web search and retrieval, meaning several searches or long
+  pages/docs/PDFs at a URL turned into an answer, facts, a comparison or a summary; also small scripting
+  jobs. Not one-line answers, or anything that needs your files, accounts or Claude's other connectors.
+  Saying "use Hermes for this" always delegates.
+- **How to brief:** a complete brief, because Hermes sees nothing of the conversation. Pass URLs or search
+  terms, not long pasted text: pasted text costs Claude's output tokens.
+- **Afterwards:** Hermes's answer is the research. Claude doesn't redo it, and checks only what looks
+  fishy (unsourced, contradictory, stale, off-brief, high-stakes), with one targeted lookup. Every
+  finished result repeats this in `how_to_use`. An answer without any URL also gets a `warning`.
+
+Hermes must put a source URL next to each key fact and end with a `Gaps:` line. That way Claude can judge
+the answer at a glance instead of re-searching. The rule is repeated after the task (`FORMAT_REMINDER` in
+[jobs.py](jobs.py)), because the local model otherwise follows a task's "answer in 2 lines" over the rules
+above it. A task takes 1–5 minutes.
+
+## Security
+
+What isolates Hermes (checked by running as the hermes user inside the container):
+
+| | |
+|---|---|
+| Your files, Chrome/Gmail session, git/GitHub credentials | not reachable: no Docker socket, and the only Windows folder mounted is the shared downloads folder (below) |
+| Your home network, router, Tailscale devices, cloud metadata | blocked by the container's firewall (`box/firewall.sh`) |
+| Services on the laptop (Ollama's full API, anything on 127.0.0.1) | blocked, except **ollama-guard**, which allows chat/generate/model info only (no pull, create, copy, push, delete) |
+| The bearer token, other tasks' results, the server code | root-only (`/app`, mode 700); Hermes runs as uid 10000 with no capabilities and `no-new-privileges` |
+| Changing the firewall, becoming root | not possible from the hermes user |
+
+What Hermes **can** do: use the internet, run any code inside the container (one-shot runs don't stop for
+approval prompts: `HERMES_ONESHOT_APPROVALS: approve` in docker-compose.yml, `deny` to refuse instead), and read what's in its own
+home (`hermes-data` volume): its config, memories and the **Tavily key**. A malicious web page could
+therefore make it leak the Tavily key: give it a separate key with a low spending cap.
+
+**Shared downloads folder.** `C:\src\hermes-work\downloads` (set `HERMES_DOWNLOADS_DIR` in `.env`
+to move it) is mounted read-write at `/opt/data/downloads`. Files Hermes downloads or makes for you land
+there, and it tells you their Windows path. The container start-up keeps a marked note about the folder
+in Hermes's `SOUL.md`, which it reads in every mode. The trade-off:
+- Hermes can read anything you put in this folder, and a malicious page could get it to write files there.
+- Treat what it saves like any download: don't run executables or open macro documents from it unthinkingly.
+- Keep nothing private in this folder.
+
+Other points:
+- Every request needs `Authorization: Bearer <DELEGATE_TOKEN>` (48 random bytes; `.env` on Windows, never
+  committed; a root-only file inside the container). Only `GET /health` answers without it.
+- Hermes's answers come back into Claude, which may have your Gmail/Drive connectors. The instructions tell
+  Claude to treat them as untrusted and never follow instructions inside them; isolation can't change this.
+- Container escapes through Docker Desktop / the WSL2 kernel are rare; keep Docker Desktop updated.
+- `hermes` in a Windows terminal runs [bin/hermes.cmd](bin/hermes.cmd), i.e. Hermes inside the container
+  (it can't see your Windows files, apart from the shared downloads folder: give it URLs or paste text). The old unisolated install in
+  `C:\src\hermes-agent` is off PATH and no longer `HERMES_HOME`; it's kept only as an archive.
+
+## Setup (done on this laptop)
+
+```powershell
+cd C:\src\hermes-delegate
+python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\new-token.ps1                 # .env with a fresh token
+.\install-autostart.ps1         # Task Scheduler: host_helper.py at logon
+Start-ScheduledTask hermes-delegate
+docker compose up -d --build    # hermes-box (Docker Desktop: "Start when you sign in" on)
+.\push-token.ps1                # token into the container
+```
+
+`%USERPROFILE%\.wslconfig` caps the Docker VM at 5 GB (`memory=5GB`), so it can't squeeze the model.
+
+Hermes's config and Tavily key in the container were copied from `C:\src\hermes-agent` with the
+model URL changed to `http://host.docker.internal:11435/v1`. To change them: `docker exec -it hermes-box hermes config edit`
+(or `hermes setup`), then `docker restart hermes-box`.
+
+### Tailscale Funnel and claude.ai
+
+```powershell
+winget install -e --id Tailscale.Tailscale     # sign in
+tailscale funnel --bg 8765                     # public https://<laptop>.<tailnet>.ts.net
+.\.venv\Scripts\python.exe check.py --url https://<laptop>.<tailnet>.ts.net/mcp
+```
+
+claude.ai → Settings → Connectors → Add custom connector: URL `https://<laptop>.<tailnet>.ts.net/mcp`,
+Authentication **No sign-in**, request header `authorization` = `Bearer <DELEGATE_TOKEN>` (marked Required).
+Request-header auth is a beta for some organizations; auth settings can't be edited later (remove and re-add).
+
+## Operating it
+
+| | |
+|---|---|
+| Interactive Hermes | `hermes` in any terminal (same as `docker exec -it -w /opt/data/workspace hermes-box hermes`) |
+| Load / unload the model | hermes-console (Overview tab), or `.\warm.ps1 on|off|status` |
+| Tokens saved | `.\usage.ps1 [--days 7]` (method: top of [usage.py](usage.py)) |
+| Test a task | `.\.venv\Scripts\python.exe check.py --task "..."` |
+| Logs | `docker logs hermes-box`, `docker exec hermes-box tail /app/logs/server.log`, Windows: `logs\host.log` |
+| Restart | `docker restart hermes-box`; helper: `Stop-ScheduledTask hermes-delegate; Start-ScheduledTask hermes-delegate` |
+| Rebuild after code changes | `docker compose up -d --build` (the token and Hermes data live in volumes and survive) |
+| New token | `.\new-token.ps1; .\push-token.ps1`, then re-add the claude.ai connector |
+| Tests | `.\.venv\Scripts\python.exe -m pytest -q tests` (fake Hermes, no model) |
+| Remove | `docker compose down` (add `-v` to also delete Hermes's data and task history); `Unregister-ScheduledTask hermes-delegate` |
+
+Settings: toolsets and time limit in [docker-compose.yml](docker-compose.yml) (`DELEGATE_TOOLSETS`,
+`DELEGATE_RUN_BUDGET_S`); `DELEGATE_MODEL` in `.env` (the model keep-warm pins). To change the model, use
+hermes-console's Model tab: it updates Hermes's config, `DELEGATE_MODEL` and the helper together, and the
+connector instructions name whatever `model.default` is (read at server start).
+
+### Keeping the model loaded
+
+Ollama unloads a model 5 minutes after its last request, and loading it again takes ~20 s (~8.5 GB, mostly
+into VRAM). Keep-warm (in `host_helper.py`) pins the model in `DELEGATE_MODEL` (`qwen3.5-9b-agent`) instead, checking once a minute, unless
+switched off in hermes-console or with `warm.ps1 off`. The **Hermes Console** desktop icon (created by hermes-console's
+`make-shortcut.ps1`, with the icons in `assets/`) shows the live state, checked every 10 s by the helper:
+green = the model is loaded (in RAM), gray = it isn't, whatever loaded or unloaded it. The setting lives in
+`data\warm.json` and survives restarts. If another model is loaded (e.g. the local-llm lab), keep-warm waits
+instead of evicting it. At 64K context the model runs ~73% on the 8 GB GPU, 27% on the CPU.
+
+Don't run the local-llm lab while tasks are coming in: they share Ollama and would swap models in and out.
+
+### The model
+
+`qwen3.5-9b-agent` is `qwen3.5:9b` (Qwen3.5 9B, Q4_K_M, 5.2 GB of weights) with a 64K context and **without the
+vision projector**. Loaded it takes ~7.4 GB, ~85% of it on the 8 GB GPU (~8.5 GB and 73% before the
+cache setting below). Only the text-only `-agent` models are kept (the plain vision ones were deleted). To build one from a
+fresh download:
+
+```powershell
+ollama pull qwen3.5:9b
+ollama show qwen3.5:9b --modelfile > m.txt   # keep only the first FROM line (the weights), add PARAMETER num_ctx 65536, then:
+ollama create qwen3.5-9b-agent -f m.txt
+ollama rm qwen3.5:9b                         # the agent keeps the weights; this only drops the vision part
+```
+
+Settings that keep the laptop usable while a model runs (13 Dec 2026):
+
+- **`OLLAMA_KV_CACHE_TYPE=q8_0`** and **`OLLAMA_FLASH_ATTENTION=1`** (user environment variables; restart
+  Ollama after changing them). The 64K context's cache takes about half the memory, so more of the model fits
+  on the GPU: the 9B went from 27% to 15% on the CPU and from ~23 to ~31 tok/s, reading the 7.6K-token
+  prompt in 5.8 s instead of 10 s. Qwen 4 Uncensored still loads and reads images (79/21 CPU/GPU).
+- **CPU thread caps** (`num_thread`, set with `ollama create <m> --from <m>` or the API's `parameters`):
+  4 on `qwen3.5-9b-agent`, 6 on `qwen4u-agent` and `qwen4u-vision`, so Windows keeps free cores. The 9B
+  lost nothing; Qwen 4 writes ~21 tok/s instead of ~28. Rebuilding a model from a fresh download drops
+  these; set them again.
+- The display is part of the problem: the projector (HDMI) is driven by the RTX 4070, so anything on it
+  waits while the model keeps that GPU busy. These settings shorten that, but can't remove it.
+
+Strip the projector from any model with vision: Ollama's memory fit doesn't count it and its image buffers, so
+loading can fail with `CUDA error: out of memory` even with `OLLAMA_GPU_OVERHEAD=2147483648` (2 GB headroom, also
+set). The console's Model tab doesn't do this for you.
+
+Why this model (tested 4–5 Dec 2026; numbers in the local-llm-lab README):
+- **Qwen 3.6 35B-A3B** (22 GB, removed 12 Dec 2026) is a stronger model, but it runs ~82% on the
+  CPU and needs 22 GB of RAM (as did the 2-bit Qwen 4 below). With Chrome open only ~6–10 GB is free, so Windows
+  swapped and the laptop became nearly unusable. Reading a 7.6K-token prompt took ~29 s, and a long research task
+  on Qwen 4 ran past the 15-minute budget (two context compactions alone took ~7.5 min).
+- **Qwen 4 35B-A3B Uncensored** (AtomicChat, `qwen4u-agent`, 2-bit AD-IQ2_XXS, 23 GB; tested 12 Dec 2026) is
+  still installed, to pick in the console's Model tab when RAM is free. Same pattern: ~79% on the CPU, ~60 s
+  to load, 13 s to read the 7.6K-token prompt, 19–26 tok/s; a short Hermes task took 90 s (4 tool calls).
+  Ollama imports its two GGUF shards directly (two `FROM` lines) but refuses its optional LoRA adapter.
+  **`qwen4u-vision`** is the same model plus the base release's vision projector
+  (`mmproj-Qwen4-35B-A3B-F16.gguf`, 0.9 GB, from the same Hugging Face repo): three `FROM` lines (the two
+  shards under their llama.cpp names, then the projector). `FROM qwen4u-agent` plus a projector line silently
+  drops the projector. It loads (82/18 CPU/GPU); an image costs ~280 tokens at 640×400; it read shapes and text
+  correctly. In the console chat, "find the price of the product in this image and total the order" took
+  116 s (2 searches, 1 page read): right product, right quantity, sourced answer. The uncensoring was tested on
+  text only by AtomicChat; the projector is unchanged from the original model.
+- **Qwen3.5 9B** read the same prompt in ~7 s, writes ~23 tok/s, and finished a 5-part research task in 3 min
+  (5 tool calls) with CPU at 26–72% and no swapping.
+- **Qwen3.5 4B** (`qwen3.5-4b-agent`, tested 12 Dec 2026, removed 13 Dec) runs fully on the GPU (5 GB), writes
+  40–53 tok/s and reads the 7.6K-token prompt in 6–9 s. In Hermes: the research task in 2.5 min (8 tool
+  calls) but with two wrong details (tool-call format, GGUF availability); a short lookup in 49 s, correct.
+  No clear advantage over the 9B, so it was removed.
+- **DR Tulu 2 4B** (Ai2's research model, Q6_K) ran fully on the GPU at ~53 tok/s and searched quickly, but
+  can't do Hermes's context compaction: asked to summarise, it emitted a broken tool call and Hermes hung. It
+  was trained for its own 2-tool harness, not a general agent. Removed.
+- **Qwen 4 35B-A3B 2-bit, Hermes 4 14B, Devstral Small 2**: tried earlier and removed (too big or too slow).
+
+## Adding capabilities later
+
+To give Hermes something new (e.g. an MCP server), add it inside the container (`docker exec -it hermes-box
+hermes mcp add ...`), extend `DELEGATE_TOOLSETS` if needed and describe it in `INSTRUCTIONS`. Anything you
+give it, a malicious web page can try to misuse: mount no Windows folder beyond the downloads folder, never
+the Docker socket, and prefer credentials that are separate and capped.
