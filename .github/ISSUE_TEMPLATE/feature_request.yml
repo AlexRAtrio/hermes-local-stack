@@ -1,0 +1,14 @@
+name: Idea or feature request
+description: Suggest an improvement, a new platform or a model to support
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you have in mind

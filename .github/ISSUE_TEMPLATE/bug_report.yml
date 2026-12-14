@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in the delegate, console or lab doesn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Never paste your DELEGATE_TOKEN, Tavily key, .env or your tailnet hostname. Use placeholders."
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options: [delegate (MCP server / hermes-box), console, lab, skill, docs]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: OS, GPU and VRAM, RAM, Ollama version, Hermes Agent image tag, model, output of `ollama ps`
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker logs hermes-box`, `delegate/logs/host.log` or the console's Logs tab (check them for secrets first)"
+      render: text

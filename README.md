@@ -1,5 +1,8 @@
 # hermes-local-stack
 
+[![tests](https://github.com/AlexRAtrio/hermes-local-stack/actions/workflows/tests.yml/badge.svg)](https://github.com/AlexRAtrio/hermes-local-stack/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Run an open-weights model on your own Windows PC and put it to work for Claude. Claude (claude.ai on the
 web, phone or desktop) hands web research and small scripting jobs to
 [Hermes Agent](https://github.com/NousResearch/hermes-agent), which runs on your machine in an isolated
@@ -80,3 +83,4 @@ measurements in the READMEs are from that laptop.
 ## License
 
 [MIT](LICENSE). Hermes Agent, Ollama and the models have their own licenses.
+Contributions welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
