@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>hermes-local-stack architecture</title>
+  <style>
+    .bg{fill:#ffffff}
+    .pc{fill:#f6f8fa;stroke:#8c959f;stroke-dasharray:6 5}
+    .box{fill:#ffffff;stroke:#57606a}
+    .ext{fill:#ddf4ff;stroke:#0969da}
+    .sand{fill:#fbefff;stroke:#8250df}
+    .inner{fill:#ffffff;stroke:#8250df}
+    .guard{fill:#fff8c5;stroke:#9a6700}
+    .t{fill:#1f2328;font-size:15px;font-weight:600}
+    .s{fill:#57606a;font-size:12.5px}
+    .h{fill:#57606a;font-size:13px;font-weight:600;letter-spacing:.04em}
+    .l{fill:#0969da;font-size:12px;font-weight:600}
+    .lw{fill:#cf222e;font-size:12px;font-weight:600}
+    .a{stroke:#57606a;stroke-width:1.6;fill:none}
+    .af{stroke:#0969da;stroke-width:1.8;fill:none}
+    .ah{fill:#57606a}.ahf{fill:#0969da}
+    .ok{fill:#1a7f37}.no{fill:#cf222e}
+    @media (prefers-color-scheme: dark){
+      .bg{fill:#0d1117}
+      .pc{fill:#161b22;stroke:#6e7681}
+      .box,.inner{fill:#0d1117}
+      .box{stroke:#8b949e}
+      .ext{fill:#0c2d6b;stroke:#4493f8}
+      .sand{fill:#271052;stroke:#a371f7}
+      .inner{stroke:#a371f7}
+      .guard{fill:#3b2300;stroke:#d29922}
+      .t{fill:#e6edf3}.s,.h{fill:#9198a1}
+      .l{fill:#4493f8}.lw{fill:#ff7b72}
+      .a{stroke:#8b949e}.af{stroke:#4493f8}
+      .ah{fill:#8b949e}.ahf{fill:#4493f8}
+      .ok{fill:#3fb950}.no{fill:#ff7b72}
+    }
+  </style>
+  <defs>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="mf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="ahf" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+  <rect class="bg" width="1000" height="620" rx="12"/>
+
+  <!-- outside world -->
+  <rect class="ext" x="40" y="20" width="220" height="70" rx="10"/>
+  <text class="t" x="150" y="50" text-anchor="middle">Claude</text>
+  <text class="s" x="150" y="70" text-anchor="middle">claude.ai · phone · desktop</text>
+
+  <rect class="box" x="390" y="20" width="220" height="70" rx="10"/>
+  <text class="t" x="500" y="50" text-anchor="middle">Internet</text>
+  <text class="s" x="500" y="70" text-anchor="middle">web search (Tavily) · web pages</text>
+
+  <rect class="ext" x="740" y="20" width="220" height="70" rx="10"/>
+  <text class="t" x="850" y="50" text-anchor="middle">Your phone or laptop</text>
+  <text class="s" x="850" y="70" text-anchor="middle">signed in to your tailnet</text>
+
+  <!-- the PC -->
+  <rect class="pc" x="20" y="140" width="960" height="460" rx="14"/>
+  <text class="h" x="40" y="166">YOUR WINDOWS PC</text>
+
+  <!-- hermes-box -->
+  <rect class="sand" x="300" y="180" width="400" height="200" rx="12"/>
+  <text class="h" x="316" y="200">hermes-box · Docker sandbox</text>
+  <rect class="inner" x="320" y="210" width="360" height="48" rx="8"/>
+  <text class="t" x="500" y="232" text-anchor="middle">Hermes Agent</text>
+  <text class="s" x="500" y="250" text-anchor="middle">local model · browser · Linux terminal · unprivileged user</text>
+  <rect class="inner" x="320" y="270" width="360" height="48" rx="8"/>
+  <text class="t" x="500" y="292" text-anchor="middle">delegate MCP server :8765</text>
+  <text class="s" x="500" y="310" text-anchor="middle">delegate_task · get_task_result · list_tasks · cancel_task</text>
+  <text class="s" x="320" y="345">egress firewall:</text>
+  <text class="ok" x="420" y="345" font-size="12.5" font-weight="600">internet ✓</text>
+  <text class="no" x="500" y="345" font-size="12.5" font-weight="600">home network · tailnet · PC ports ✗</text>
+  <text class="s" x="320" y="366">no Docker socket · token in a root-only file</text>
+
+  <!-- shared folder -->
+  <rect class="box" x="40" y="300" width="200" height="60" rx="10"/>
+  <text class="t" x="140" y="325" text-anchor="middle">hermes-work/downloads</text>
+  <text class="s" x="140" y="344" text-anchor="middle">the only shared folder</text>
+
+  <!-- console -->
+  <rect class="box" x="740" y="200" width="220" height="70" rx="10"/>
+  <text class="t" x="850" y="230" text-anchor="middle">Hermes Console</text>
+  <text class="s" x="850" y="250" text-anchor="middle">web app · 127.0.0.1:8770</text>
+
+  <!-- guard + ollama -->
+  <rect class="guard" x="390" y="410" width="220" height="56" rx="10"/>
+  <text class="t" x="500" y="434" text-anchor="middle">ollama-guard :11435</text>
+  <text class="s" x="500" y="453" text-anchor="middle">chat and model info only</text>
+
+  <rect class="box" x="390" y="510" width="220" height="62" rx="10"/>
+  <text class="t" x="500" y="536" text-anchor="middle">Ollama :11434</text>
+  <text class="s" x="500" y="556" text-anchor="middle">Qwen3.5 9B on the GPU</text>
+
+  <rect class="box" x="40" y="510" width="220" height="62" rx="10"/>
+  <text class="t" x="150" y="536" text-anchor="middle">lab/</text>
+  <text class="s" x="150" y="556" text-anchor="middle">chat · compare · bench</text>
+
+  <!-- arrows -->
+  <path class="af" d="M150,92 V294 H316" marker-end="url(#mf)"/>
+  <text class="l" x="160" y="186">Tailscale Funnel</text>
+  <text class="l" x="160" y="202">HTTPS + bearer token</text>
+  <text class="l" x="160" y="218">/mcp only</text>
+
+  <path class="a" d="M500,208 V94" marker-end="url(#m)"/>
+
+  <path class="af" d="M850,92 V196" marker-end="url(#mf)"/>
+  <text class="l" x="838" y="114" text-anchor="end">Tailscale Serve</text>
+  <text class="lw" x="838" y="130" text-anchor="end">tailnet only, never Funnel</text>
+
+  <path class="a" d="M738,235 H704" marker-end="url(#m)"/>
+  <text class="s" x="721" y="226" text-anchor="middle" font-size="11">exec</text>
+
+  <path class="a" d="M296,330 H244" marker-start="url(#m)" marker-end="url(#m)"/>
+
+  <path class="a" d="M500,382 V406" marker-end="url(#m)"/>
+  <path class="a" d="M500,468 V506" marker-end="url(#m)"/>
+
+  <path class="a" d="M850,272 V541 H614" marker-end="url(#m)"/>
+  <text class="s" x="838" y="420" text-anchor="end">status · load · switch model</text>
+
+  <path class="a" d="M262,541 H386" marker-end="url(#m)"/>
+</svg>

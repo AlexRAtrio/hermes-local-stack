@@ -20,17 +20,7 @@ welcome.
 | [`lab/`](lab) | A playground for trying models in Ollama: streaming chat, one-shot prompts, side-by-side comparisons, a benchmark (`bench.py`) and a blind A/B test. The model comparisons behind the default choice are in its README. |
 | [`skills/hermes-delegate/`](skills/hermes-delegate) | A Claude skill that teaches Claude when to delegate to Hermes, how to brief it, and how to use its answer. |
 
-```
-       Claude (claude.ai, phone) ──HTTPS + bearer token──▶ Tailscale Funnel (only /mcp)
-                                                                 │
-  Hermes Console (127.0.0.1:8770) ──docker exec──▶ hermes-box ◀──┘   (delegate/)
-   ▲ phone/laptop via Tailscale Serve               │  Hermes Agent, isolated: internet yes,
-     (tailnet only, never Funnel)                   │  your files / home network / laptop ports no
-                                                    ▼
-       Ollama 127.0.0.1:11434  ◀── ollama-guard :11435 (chat and model info only)
-          ▲
-  lab/ (chat.py, ask.py, compare.py, bench.py)
-```
+<p align="center"><img src="docs/img/architecture.svg" alt="Architecture: Claude reaches the delegate MCP server in the hermes-box sandbox through Tailscale Funnel; Hermes Agent there uses the internet and reaches Ollama only through ollama-guard; the Hermes Console is reachable from your devices through Tailscale Serve; lab/ talks to Ollama directly." width="900"></p>
 
 ## What you need
 
