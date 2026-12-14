@@ -50,7 +50,7 @@ if not TOKEN and os.environ.get("DELEGATE_TOKEN_FILE"):
         TOKEN = ""
 HOST = os.environ.get("DELEGATE_HOST", "127.0.0.1")          # 0.0.0.0 inside the container
 PORT = int(os.environ.get("DELEGATE_PORT", "8765"))
-HERMES_HOME = os.environ.get("HERMES_HOME", r"C:\src\hermes-agent")
+HERMES_HOME = os.environ.get("HERMES_HOME", str(Path.home() / ".hermes"))
 HERMES_BIN = os.environ.get("HERMES_BIN", str(Path(HERMES_HOME) / "bin" / "hermes.exe"))
 HERMES_RUN_AS = shlex.split(os.environ.get("HERMES_RUN_AS", ""))   # e.g. setpriv ... to drop to the hermes user
 TOOLSETS = os.environ.get("DELEGATE_TOOLSETS", "web")

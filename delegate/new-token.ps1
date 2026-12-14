@@ -11,7 +11,6 @@ if (Test-Path $envFile) {
     @"
 DELEGATE_TOKEN=$token
 DELEGATE_PORT=8765
-HERMES_HOME=C:\src\hermes-agent
 DELEGATE_RUN_BUDGET_S=900
 DELEGATE_MODEL=qwen3.5-9b-agent
 "@ | Set-Content -Path $envFile -Encoding ascii

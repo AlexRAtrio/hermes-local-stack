@@ -168,13 +168,13 @@
         npm, ffmpeg, git and curl in a disposable Linux sandbox; no GPU, none of your files.
         Ask it to show the commands it ran and their real output.</td></tr>
       <tr><th>Move files</th><td>In: <code>docker cp C:\path\file.txt hermes-box:/opt/data/workspace/</code><br>
-        Out: <code>docker cp hermes-box:/opt/data/workspace/result.csv C:\src\hermes-work\</code></td></tr>
+        Out: <code>docker cp hermes-box:/opt/data/workspace/result.csv .\hermes-work\</code> (from the hermes-local-stack folder)</td></tr>
       <tr><th>Open this console</th><td><b>Hermes Console</b> on the desktop (green H = model loaded, gray = not) or in the Start menu.</td></tr>
       <tr><th>Load / unload the model</th><td><b>Overview</b> tab, or
-        <code>.\warm.ps1 on|off|status</code> in the hermes-delegate folder.</td></tr>
+        <code>.\warm.ps1 on|off|status</code> in the delegate folder.</td></tr>
       <tr><th>From your Mac or phone</th><td>With Tailscale installed and signed in to the same account, open
-        <code>https://your-pc.your-tailnet.ts.net:8443</code> (private to your account; see the README).</td></tr>
-      <tr><th>Cheat sheet</th><td><code>C:\src\hermes-work\hermes-cheatsheet.pdf</code></td></tr>
+        <code>https://&lt;your-pc&gt;.&lt;your-tailnet&gt;.ts.net:8443</code> (private to your account; see the README).</td></tr>
+      <tr><th>Cheat sheet</th><td><code>hermes-work\hermes-cheatsheet.pdf</code> in the hermes-local-stack folder (build it with <code>python delegate\docs\cheatsheet.py</code>)</td></tr>
     </table>
   </div>
   <div class="card">
@@ -200,8 +200,8 @@
       <tr><th>Claude's access</th><td>New token: <code>.\new-token.ps1; .\push-token.ps1</code>, then re-add
         the claude.ai connector. Cut access entirely: <code>tailscale funnel reset</code>
         (back on: <code>tailscale funnel --bg 8765</code>).</td></tr>
-      <tr><th>Code</th><td><code id="set-dir">…</code> (hermes-delegate) and this app's folder; GitHub:
-        <code>AlexRAtrio/local-ai-stack</code> lists all the repos.</td></tr>
+      <tr><th>Code</th><td><code id="set-dir">…</code> (delegate) and this app's folder, both in the
+        <code>hermes-local-stack</code> repo.</td></tr>
     </table>
   </div>
   <div class="card">

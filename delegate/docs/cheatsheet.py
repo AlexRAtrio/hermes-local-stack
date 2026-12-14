@@ -1,7 +1,8 @@
-"""Builds C:\\src\\hermes-work\\hermes-cheatsheet.pdf (needs reportlab).
+"""Builds hermes-work\\hermes-cheatsheet.pdf in the hermes-local-stack folder (needs reportlab).
 
     python docs\\cheatsheet.py
 """
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
@@ -11,7 +12,8 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (KeepTogether, PageBreak, Paragraph, Preformatted, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
-OUT = r"C:\src\hermes-work\hermes-cheatsheet.pdf"
+OUT = str(Path(__file__).resolve().parents[2] / "hermes-work" / "hermes-cheatsheet.pdf")
+Path(OUT).parent.mkdir(exist_ok=True)
 INK, MUTED, ACCENT = colors.HexColor("#1f2328"), colors.HexColor("#57606a"), colors.HexColor("#6639ba")
 CODE_BG, RULE, WARN_BG = colors.HexColor("#f4f1fa"), colors.HexColor("#d8d0e8"), colors.HexColor("#fff8e6")
 
@@ -80,8 +82,8 @@ s = [
     Paragraph("Hermes runs isolated in the Docker container <b>hermes-box</b>: Qwen3.5 9B on Ollama "
               "(on Windows, GPU), Tavily web search, its own headless browser, a Linux terminal. It can't see "
               "your Windows files, browser logins or home network. Files it downloads or makes for you go to "
-              "C:\\src\\hermes-work\\downloads, the one shared folder. Setup and details: "
-              "C:\\src\\hermes-delegate\\README.md.", sub),
+              "hermes-work\\downloads in the hermes-local-stack folder, the one shared folder. Setup and details: "
+              "delegate\\README.md and docs\\setup.md.", sub),
 
     Paragraph("1. Start", h2),
     Paragraph("Docker Desktop must be running (it starts when you sign in). Then in any PowerShell window:", body),
@@ -127,7 +129,7 @@ $env:Path = "$m;$u"
     Paragraph("4. Moving files in and out", h2),
     Paragraph("Hermes only sees its own disk. Copy files across with PowerShell (outside Hermes):", body),
     code(r"""
-cd C:\src\hermes-work
+cd hermes-local-stack\hermes-work
 docker cp .\page.txt hermes-box:/opt/data/workspace/        # Windows -> Hermes
 docker cp hermes-box:/opt/data/workspace/video.mp4 .        # Hermes -> Windows
 docker exec hermes-box ls -la /opt/data/workspace           # what's there
@@ -186,7 +188,7 @@ Goal: save that video as an .mp4 in ./downloads.
 """),
     Paragraph("Then copy the result out to Windows:", body),
     code(r"""
-docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\downloads
+docker cp hermes-box:/opt/data/workspace/downloads/. .\hermes-work\downloads
 """),
     table([
         ("Going in circles", "Ctrl+C, then steer it: \"use yt-dlp on the page URL with -F to list formats\"."),
@@ -202,7 +204,7 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
         ("Hermes Console", "Desktop icon <b>Hermes Console</b> (also in the Start menu): status, load / unload, switch "
                            "the model behind Hermes, token savings, logs, and a chat with Hermes that bypasses Claude."),
         ("From Mac / phone", "Tailscale on, signed in to the same account, then open "
-                             f"{mono('https://your-pc.your-tailnet.ts.net:8443')} (private to your account)."),
+                             f"{mono('https://<your-pc>.<your-tailnet>.ts.net:8443')} (private to your account)."),
         ("Icon colour", "Green H = model loaded in RAM, gray H = not. Load / unload in the console's Overview tab, "
                         f"or {mono('.\\warm.ps1 on|off|status')}."),
         ("Claude delegation", "The claude.ai connector sends research and small code tasks to Hermes in this container. "
@@ -212,15 +214,15 @@ docker cp hermes-box:/opt/data/workspace/downloads/. C:\src\hermes-work\download
         ("Restart", f"{mono('docker restart hermes-box')}"),
         ("Update code", f"{mono('docker compose up -d --build')} (data and token survive)."),
     ], [34 * mm, W - 34 * mm], is_mono=False),
-    Paragraph("Run those PowerShell commands from C:\\src\\hermes-delegate.", small),
+    Paragraph("Run those PowerShell commands from the delegate folder.", small),
 
     Paragraph("8. Where things live", h2), table([
         ("hermes-box:/opt/data", "Hermes's home (volume hermes-data): config, .env with the Tavily key, "
                                  "sessions, memories, logs; working folder in workspace/."),
-        ("hermes-delegate\\", "Container, MCP server, scripts, README (git repo)."),
-        ("hermes-console\\", "The console app (git repo). GitHub index of all repos: AlexRAtrio/local-ai-stack."),
+        ("delegate\\", "Container, MCP server, scripts, README."),
+        ("console\\", "The console app."),
+        ("lab\\", "Playground for trying and benchmarking models."),
         ("hermes-work\\", "Your Windows-side folder for files going in and out."),
-        ("hermes-agent\\", "Old unisolated install: archive only, not on PATH. Don't run it."),
     ], [46 * mm, W - 46 * mm]),
     note(f"<b>Models:</b> Hermes uses {mono('qwen3.5-9b-agent')} (the {mono('qwen3.5:9b')} weights with "
          "a 64K context, text-only); switch it in the console's Model tab. Never pick \"Local models\" in " + mono("hermes model") + " (duplicate downloads), "

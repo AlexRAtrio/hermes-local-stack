@@ -5,8 +5,8 @@ An MCP server that lets Claude (on your phone, another computer, claude.ai) hand
 running on this laptop with a local model (Qwen3.5 9B on Ollama; see "The model" below). The goal is to save Claude
 usage: Claude spends tokens on a short brief and the final answer instead of on every search and page read.
 
-Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack). For a status page, model switching,
-the savings report and a direct chat with Hermes, use [hermes-console](https://github.com/AlexRAtrio/hermes-console)
+Part of [hermes-local-stack](../README.md). For a status page, model switching,
+the savings report and a direct chat with Hermes, use the [console](../console)
 (the **Hermes Console** icon on the desktop).
 
 Hermes runs inside an isolated Docker container (**hermes-box**), so it can have a terminal, files,
@@ -73,7 +73,7 @@ approval prompts: `HERMES_ONESHOT_APPROVALS: approve` in docker-compose.yml, `de
 home (`hermes-data` volume): its config, memories and the **Tavily key**. A malicious web page could
 therefore make it leak the Tavily key: give it a separate key with a low spending cap.
 
-**Shared downloads folder.** `C:\src\hermes-work\downloads` (set `HERMES_DOWNLOADS_DIR` in `.env`
+**Shared downloads folder.** `hermes-work\downloads` in the hermes-local-stack folder (set `HERMES_DOWNLOADS_DIR` in `.env`
 to move it) is mounted read-write at `/opt/data/downloads`. Files Hermes downloads or makes for you land
 there, and it tells you their Windows path. The container start-up keeps a marked note about the folder
 in Hermes's `SOUL.md`, which it reads in every mode. The trade-off:
@@ -88,13 +88,12 @@ Other points:
   Claude to treat them as untrusted and never follow instructions inside them; isolation can't change this.
 - Container escapes through Docker Desktop / the WSL2 kernel are rare; keep Docker Desktop updated.
 - `hermes` in a Windows terminal runs [bin/hermes.cmd](bin/hermes.cmd), i.e. Hermes inside the container
-  (it can't see your Windows files, apart from the shared downloads folder: give it URLs or paste text). The old unisolated install in
-  `C:\src\hermes-agent` is off PATH and no longer `HERMES_HOME`; it's kept only as an archive.
+  (it can't see your Windows files, apart from the shared downloads folder: give it URLs or paste text).
 
-## Setup (done on this laptop)
+## Setup
 
 ```powershell
-cd C:\src\hermes-delegate
+cd hermes-local-stack\delegate
 python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\new-token.ps1                 # .env with a fresh token
 .\install-autostart.ps1         # Task Scheduler: host_helper.py at logon
@@ -105,8 +104,9 @@ docker compose up -d --build    # hermes-box (Docker Desktop: "Start when you si
 
 `%USERPROFILE%\.wslconfig` caps the Docker VM at 5 GB (`memory=5GB`), so it can't squeeze the model.
 
-Hermes's config and Tavily key in the container were copied from `C:\src\hermes-agent` with the
-model URL changed to `http://host.docker.internal:11435/v1`. To change them: `docker exec -it hermes-box hermes config edit`
+Set up Hermes inside the container once with `docker exec -it hermes-box hermes setup`: a custom
+OpenAI-compatible endpoint at `http://host.docker.internal:11435/v1` (ollama-guard), the model name, and a
+Tavily key for web search. To change them: `docker exec -it hermes-box hermes config edit`
 (or `hermes setup`), then `docker restart hermes-box`.
 
 ### Tailscale Funnel and claude.ai
@@ -184,7 +184,7 @@ Strip the projector from any model with vision: Ollama's memory fit doesn't coun
 loading can fail with `CUDA error: out of memory` even with `OLLAMA_GPU_OVERHEAD=2147483648` (2 GB headroom, also
 set). The console's Model tab doesn't do this for you.
 
-Why this model (tested 4–5 Dec 2026; numbers in the local-llm-lab README):
+Why this model (tested 4–5 Dec 2026; numbers in the [lab README](../lab/README.md)):
 - **Qwen 3.6 35B-A3B** (22 GB, removed 12 Dec 2026) is a stronger model, but it runs ~82% on the
   CPU and needs 22 GB of RAM (as did the 2-bit Qwen 4 below). With Chrome open only ~6–10 GB is free, so Windows
   swapped and the laptop became nearly unusable. Reading a 7.6K-token prompt took ~29 s, and a long research task

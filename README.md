@@ -1,47 +1,82 @@
-# local-ai-stack
+# hermes-local-stack
 
-Running open-weights models on my laptop (RTX 4070 Laptop 8 GB, 31 GB RAM, Windows 11) and putting them to
-work: as a playground, as a research agent that Claude can delegate to, and from a small local console.
-This repo is the index; the code lives in the repos below, all tagged with the topic
-[`local-ai-stack`](https://github.com/AlexRAtrio?tab=repositories&q=topic%3Alocal-ai-stack).
+Run an open-weights model on your own Windows PC and put it to work for Claude. Claude (claude.ai on the
+web, phone or desktop) hands web research and small scripting jobs to
+[Hermes Agent](https://github.com/NousResearch/hermes-agent), which runs on your machine in an isolated
+Docker container with a local model in [Ollama](https://ollama.com). Claude spends tokens on a short brief
+and the final answer instead of on every search and page read.
 
-| repo | what it is | folder on the laptop |
-|---|---|---|
-| [local-llm-lab](https://github.com/AlexRAtrio/local-llm-lab) | Playground for Ollama models: streaming chat, one-shot prompts, side-by-side comparisons, model aliases | `C:\src\local-llm` |
-| [hermes-delegate](https://github.com/AlexRAtrio/hermes-delegate) | Hermes Agent in an isolated Docker container (hermes-box), plus the MCP connector that lets Claude hand it research and small code tasks; Windows helper (Ollama guard, keep-warm, desktop icon colour); token-savings report; cheat sheet | `C:\src\hermes-delegate` |
-| [hermes-console](https://github.com/AlexRAtrio/hermes-console) | Local web app: status, load/unload and switch the model, token savings, guide, logs, and direct chat with Hermes | `C:\src\hermes-console` |
+Built and used daily on a laptop with an 8 GB RTX 4070 and 31 GB RAM. It is **Windows-first** (PowerShell
+scripts, Task Scheduler, a desktop icon); the Python and Docker parts are portable, and Linux/macOS help is
+welcome.
 
-```
-                      claude.ai / phone ──HTTPS──▶ Tailscale Funnel
-                                                       │
-  hermes-console (127.0.0.1:8770) ──docker exec──▶ hermes-box ◀──────┘  (hermes-delegate)
-          │                                         │  Hermes Agent, isolated: internet yes,
-          │                                         │  your files / home network no
-          ▼                                         ▼
-       Ollama 127.0.0.1:11434  ◀── ollama-guard (model use only) ◀─┘
-          ▲
-  local-llm-lab (chat.py, ask.py, compare.py)
-```
-
-## Day to day
-
-| | |
+| folder | what it is |
 |---|---|
-| Everything in one place | **Hermes Console** desktop icon (green H = model loaded, gray = not) |
-| The model | `qwen3.5-9b-agent`: Qwen3.5 9B (Q4_K_M, ~7.4 GB loaded, 85% on the GPU), 64K context, text-only. Also installed, to load from the console: Qwen 4 35B-A3B Uncensored (2-bit, 23 GB, mostly on the CPU, so the laptop lags while it runs), plain or with image input (`qwen4u-vision`). Why, and the comparison with DR Tulu 2, Qwen 4 (2-bit), Hermes 4 14B and Devstral Small 2: hermes-delegate and local-llm-lab READMEs |
-| From the Mac or phone | Tailscale on, same account → `https://your-pc.your-tailnet.ts.net:8443` |
-| Load / unload the model | Console → Overview |
-| Hermes from Claude | Ask Claude to "use Hermes" for web research or a small code job |
-| Hermes in a terminal | `hermes` |
-| Try models | `cd C:\src\local-llm; .\.venv\Scripts\python.exe chat.py` (don't run while Hermes is busy: they share Ollama) |
-| Cheat sheet | `C:\src\hermes-work\hermes-cheatsheet.pdf` (source: hermes-delegate `docs/cheatsheet.py`) |
+| [`delegate/`](delegate) | **hermes-delegate**: the MCP server Claude connects to (`delegate_task`, `get_task_result`, `list_tasks`, `cancel_task`), Hermes in the isolated **hermes-box** container with an egress firewall, and a Windows helper (ollama-guard, keep-warm, keep-awake, and a desktop icon that shows whether the model is loaded). Token-savings report and a printable cheat sheet. |
+| [`console/`](console) | **Hermes Console**: a local web app (127.0.0.1:8770) for status, loading and switching the model, token savings, logs, and chatting with Hermes directly (with images for vision models). Reachable from your phone over Tailscale Serve, tailnet only. |
+| [`lab/`](lab) | A playground for trying models in Ollama: streaming chat, one-shot prompts, side-by-side comparisons, a benchmark (`bench.py`) and a blind A/B test. The model comparisons behind the default choice are in its README. |
+| [`skills/hermes-delegate/`](skills/hermes-delegate) | A Claude skill that teaches Claude when to delegate to Hermes, how to brief it, and how to use its answer. |
 
-## Setting it up again
+```
+       Claude (claude.ai, phone) ──HTTPS + bearer token──▶ Tailscale Funnel (only /mcp)
+                                                                 │
+  Hermes Console (127.0.0.1:8770) ──docker exec──▶ hermes-box ◀──┘   (delegate/)
+   ▲ phone/laptop via Tailscale Serve               │  Hermes Agent, isolated: internet yes,
+     (tailnet only, never Funnel)                   │  your files / home network / laptop ports no
+                                                    ▼
+       Ollama 127.0.0.1:11434  ◀── ollama-guard :11435 (chat and model info only)
+          ▲
+  lab/ (chat.py, ask.py, compare.py, bench.py)
+```
+
+## What you need
+
+- Windows 11 with an NVIDIA GPU (8 GB VRAM is enough for the default model) and 16 GB+ RAM.
+- [Ollama](https://ollama.com), [Docker Desktop](https://www.docker.com/products/docker-desktop/),
+  Python 3.11+, and [Tailscale](https://tailscale.com) if Claude or your phone should reach it.
+- A [Tavily](https://tavily.com) API key for Hermes's web search (use a separate key with a low cap).
+- A Claude plan that supports custom connectors, for the delegation part.
+
+## Quick start
+
+The full walk-through is in [docs/setup.md](docs/setup.md). In short:
 
 ```powershell
-.\clone-all.ps1      # clones the three repos next to this one, into the folders above
+git clone https://github.com/AlexRAtrio/hermes-local-stack; cd hermes-local-stack
+# 1. Model: Qwen3.5 9B with a 64K context, text-only (see lab/ and delegate/ READMEs)
+# 2. delegate\: venv, .\new-token.ps1, .\install-autostart.ps1, docker compose up -d --build, .\push-token.ps1
+# 3. docker exec -it hermes-box hermes setup   (endpoint http://host.docker.internal:11435/v1 + Tavily key)
+# 4. tailscale funnel --bg 8765, then add the custom connector in claude.ai
+# 5. console\: .\make-shortcut.ps1
 ```
 
-Then follow each repo's README, in order: local-llm-lab (Ollama and models), hermes-delegate (Docker
-container, Windows helper, Tailscale, claude.ai connector), hermes-console (`.\make-shortcut.ps1`).
-Secrets (`.env`, tokens, the Tavily key) are never in git: they're created during setup.
+Then ask Claude to "use Hermes" for a research question, or install the [skill](skills/hermes-delegate) so
+it does that on its own when it fits.
+
+## Security in one paragraph
+
+Hermes reads untrusted web pages and runs code, so it lives in a container that can reach the internet but
+not your files (except one shared downloads folder), your home network, your Tailscale devices or other
+ports on your PC. It reaches Ollama only through ollama-guard, which allows chat and model info, not pulling
+or deleting models. The MCP endpoint is public through Tailscale Funnel and protected by a 48-byte bearer
+token; the console is never put on Funnel. Read [SECURITY.md](SECURITY.md) before you expose anything.
+
+## Tests
+
+```powershell
+cd lab;      python -m pytest -q tests    # 10 tests
+cd delegate; python -m pytest -q tests    # 9 tests (fake Hermes, no model)
+cd console;  python -m pytest -q tests    # 10 tests
+```
+
+CI runs them on Windows and Linux.
+
+## History
+
+This repo merges four repos that started as one person's setup in December 2026 (local-llm-lab,
+hermes-delegate, hermes-console and an index repo), with their history kept. Dates, model names and
+measurements in the READMEs are from that laptop.
+
+## License
+
+[MIT](LICENSE). Hermes Agent, Ollama and the models have their own licenses.

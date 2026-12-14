@@ -1,0 +1,6 @@
+# Shared folder Hermes reads and writes (downloads, cheat sheet PDF): never commit
+hermes-work/
+.env
+.venv/
+__pycache__/
+.pytest_cache/

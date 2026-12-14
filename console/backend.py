@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-DELEGATE_DIR = Path(os.environ.get("HERMES_DELEGATE_DIR", r"C:\src\hermes-delegate"))
+DELEGATE_DIR = Path(os.environ.get("HERMES_DELEGATE_DIR", str(Path(__file__).resolve().parent.parent / "delegate")))
 CONTAINER = os.environ.get("HERMES_CONTAINER", "hermes-box")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 GUARD = "http://127.0.0.1:11435"

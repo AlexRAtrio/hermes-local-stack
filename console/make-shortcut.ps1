@@ -4,9 +4,9 @@
 # green H = model loaded in RAM, gray H = not loaded. Load / unload it in the console's Overview tab.
 # Also removes the old "Hermes model" load/unload desktop shortcut, which the console replaces.
 $root = $PSScriptRoot
-$delegate = if ($env:HERMES_DELEGATE_DIR) { $env:HERMES_DELEGATE_DIR } else { 'C:\src\hermes-delegate' }
+$delegate = if ($env:HERMES_DELEGATE_DIR) { $env:HERMES_DELEGATE_DIR } else { Join-Path (Split-Path $PSScriptRoot) 'delegate' }
 $assets = Join-Path $delegate 'assets'
-if (-not (Test-Path (Join-Path $assets 'model-on.ico'))) { throw "Icons not found in $assets (hermes-delegate folder)" }
+if (-not (Test-Path (Join-Path $assets 'model-on.ico'))) { throw "Icons not found in $assets (delegate folder)" }
 
 $pythonw = (Get-Command pythonw.exe -ErrorAction SilentlyContinue).Source
 if (-not $pythonw -or $pythonw -like '*WindowsApps*') {

@@ -1,8 +1,7 @@
-# local-llm-lab
+# lab: local model playground
 
-Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack), next to
-[hermes-delegate](https://github.com/AlexRAtrio/hermes-delegate) and
-[hermes-console](https://github.com/AlexRAtrio/hermes-console), which share this laptop's Ollama.
+Part of [hermes-local-stack](../README.md), next to [delegate](../delegate) and
+[console](../console), which share the same Ollama.
 
 A small playground for local models served by [Ollama](https://ollama.com), using the
 `openai` Python client against Ollama's OpenAI-compatible endpoint
@@ -31,11 +30,11 @@ ollama pull qwen3.5:9b            # the default, then make the text-only qwen3.5
 ```
 
 Only text-only `-agent` builds are kept: each with a 64K context and without the vision projector, which
-crashes GPU loading here. How to make one, and then drop the vision original: hermes-delegate README, "The model".
+crashes GPU loading here. How to make one, and then drop the vision original: [delegate README](../delegate/README.md), "The model".
 
 ```powershell
 
-cd local-llm-lab
+cd hermes-local-stack\lab
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -171,7 +170,7 @@ tasks, so Hermes now uses Qwen3.5 9B (a 5-part research task took 3 min, PC resp
 isn't faster to answer: its 7.6K-token reads took 6–9 s and its TTFTs were a bit higher than 9B's (it thinks longer before answering).
 In Hermes it finished the same research task in 2.5 min (8 tool calls), with two factual slips the 9B didn't make. DR Tulu 2 is the
 fastest, but in Hermes it broke on context compaction (a malformed tool call, then a hang); see the
-hermes-delegate README. Hermes 4 14B and Devstral Small 2 spill to the CPU and write 7–12× slower. Qwen 4 on llama.cpp directly (the two Unsloth
+[delegate README](../delegate/README.md). Hermes 4 14B and Devstral Small 2 spill to the CPU and write 7–12× slower. Qwen 4 on llama.cpp directly (the two Unsloth
 files, automatic GPU fit) measured about the same: 31 tok/s, 13.5 s cold. Don't pass `-ot
 per_layer_token_embd=CPU` here: it disables the automatic fit and halved the speed (14 tok/s).
 

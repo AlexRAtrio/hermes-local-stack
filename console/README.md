@@ -1,7 +1,7 @@
-# hermes-console
+# console: Hermes Console
 
 A small local web app to see and run the whole Hermes setup from one place, and to **chat with Hermes
-directly**, without Claude in between. Part of [local-ai-stack](https://github.com/AlexRAtrio/local-ai-stack).
+directly**, without Claude in between. Part of [hermes-local-stack](../README.md).
 
 | tab | what it does |
 |---|---|
@@ -27,7 +27,7 @@ python -m pytest -q tests    # offline tests (pytest needed; the app itself uses
 ```
 
 Needs Python 3.11+ on Windows, Docker Desktop with the hermes-box container, Ollama, and the
-[hermes-delegate](https://github.com/AlexRAtrio/hermes-delegate) folder at `C:\src\hermes-delegate`
+[delegate](../delegate) folder next to this one
 (override with the `HERMES_DELEGATE_DIR` environment variable). Port: `HERMES_CONSOLE_PORT` (default 8770).
 
 ## Switching the model
@@ -47,7 +47,7 @@ and a 64K context. Switching:
 ## From another computer or your phone
 
 Through **Tailscale Serve**, which is private to your Tailscale account (unlike Funnel, which Claude's connector
-uses and which is public): `https://your-pc.your-tailnet.ts.net:8443`. Set up on the laptop once:
+uses and which is public): `https://<your-pc>.<your-tailnet>.ts.net:8443`. Set up on the laptop once:
 
 ```powershell
 tailscale serve --bg --https=8443 http://127.0.0.1:8770    # tailnet only; survives reboots
@@ -101,5 +101,5 @@ container as the `hermes` user. Two details:
 - It runs as you on Windows and drives Docker, so treat it like a terminal: anyone with access to your
   Windows session can use it. Chat runs Hermes in the container as the unprivileged `hermes` user, with the
   same isolation as delegated tasks (no Windows files except the shared downloads folder
-  `C:\src\hermes-work\downloads`, firewall to the home network and laptop).
+  `hermes-work\downloads` in the repo folder, firewall to the home network and laptop).
 - Chats are saved in `data/chats/` (gitignored). Hermes keeps its own session history in the container.
