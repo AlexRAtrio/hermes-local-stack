@@ -52,6 +52,13 @@ Choose a custom OpenAI-compatible endpoint `http://host.docker.internal:11435/v1
 `qwen3.5-9b-agent`, and add your Tavily key for web search. Check with `hermes status`.
 Put `delegate\bin` on your PATH if you want `hermes` in any terminal to open Hermes in the container.
 
+Optional, faster research on [Blablador](https://helmholtz-blablador.fz-juelich.de) (FZ Jülich; free for
+research, not for commercial use): get a key at https://token.blablador.fz-juelich.de, add
+`BLABLADOR_API_KEY=...` to `delegate\.env` and run `.\push-token.ps1` again. Tasks then run on Blablador's
+`alias-code` through blablador-guard (127.0.0.1:11436 inside the container) and fall back to the local model;
+`backend="local"` keeps a task on the laptop. Details in the
+[delegate README](../delegate/README.md#blablador-backend).
+
 ## 4. Claude connector (Tailscale Funnel)
 
 ```powershell

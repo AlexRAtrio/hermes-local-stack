@@ -2,7 +2,8 @@
 
 An MCP server that lets Claude (on your phone, another computer, claude.ai) hand self-contained
 **research and small scripting tasks** to [Hermes Agent](https://github.com/NousResearch/hermes-agent)
-running on this laptop with a local model (Qwen3.5 9B on Ollama; see "The model" below). The goal is to save Claude
+running on this laptop, either on a free research model service, Blablador (see "Blablador backend"), or on a
+local model (Qwen3.5 9B on Ollama; see "The model" below). The goal is to save Claude
 usage: Claude spends tokens on a short brief and the final answer instead of on every search and page read.
 
 Part of [hermes-local-stack](../README.md). For a status page, model switching,
@@ -19,6 +20,8 @@ Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
   | delegate server (root, only setuid/setgid/kill capabilities; holds the token)             |
   |   runs each task as:  hermes chat --oneshot -t web,terminal,file,browser,code_execution,todo            |
   |   as user "hermes" (no capabilities), home = Docker volume hermes-data                   |
+  | blablador-guard 127.0.0.1:11436 (in the server process; holds the Blablador key)        |
+  |   --> https://api.blablador.fz-juelich.de  (chat completions + model list only)          |
   | egress firewall: internet yes; home network, Tailscale devices, other laptop ports no    |
   -------------------------------------------------------------------------------------------
         | only door to the laptop: host.docker.internal:11435
@@ -32,9 +35,9 @@ Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
 
 | tool | what it does |
 |---|---|
-| `delegate_task(task, wait_seconds=50, max_chars=8000)` | Queue a task; returns the answer if it finishes within the wait, else a `task_id` |
+| `delegate_task(task, wait_seconds=50, max_chars=8000, backend="auto")` | Queue a task; returns the answer if it finishes within the wait, else a `task_id`. `backend`: `auto` (Blablador, local fallback), `blablador` or `local` |
 | `get_task_result(task_id, wait_seconds=50)` | Wait up to 55 s more and return the status or the answer |
-| `list_tasks(limit=10)` | Recent tasks and their status |
+| `list_tasks(limit=10)` | Recent tasks, their status, backend and model |
 | `cancel_task(task_id)` | Stop a queued or running task |
 
 What Claude reads about Hermes is in [server.py](server.py) (`WHEN`, `BRIEF`, `TRUST`). It goes into the
@@ -256,6 +259,113 @@ Why this model (tested 4–5 Dec 2026; numbers in the [lab README](../lab/README
   can't do Hermes's context compaction: asked to summarise, it emitted a broken tool call and Hermes hung. It
   was trained for its own 2-tool harness, not a general agent. Removed.
 - **Qwen 4 35B-A3B 2-bit, Hermes 4 14B, Devstral Small 2**: tried earlier and removed (too big or too slow).
+
+## Blablador backend
+
+[Helmholtz Blablador](https://helmholtz-blablador.fz-juelich.de) is the large language model service of the
+Jülich Supercomputing Centre (JSC) at Forschungszentrum Jülich, a member of the Helmholtz Association. It is
+free for academic use and OpenAI-compatible (credits and terms below). Hermes can use it instead of the laptop's
+model: the same `hermes chat` run, plus `--provider custom --base-url http://127.0.0.1:11436/job/<id>/v1
+--model <BLABLADOR_MODEL>` and a dummy API key. Hermes's `config.yaml` is not touched. It is much faster than
+the local 9B and keeps the GPU (and the laptop) free.
+
+**What it changes for a task.** `delegate_task(..., backend=...)`:
+
+| backend | runs on | if Blablador can't take it |
+|---|---|---|
+| `auto` (default) | Blablador | goes back on the local queue; the result says `fallback: "<reason>"` |
+| `blablador` | Blablador | fails with the reason |
+| `local` | the laptop's model | – |
+
+Fallback reasons: `missing_key`, `invalid_key`, `unreachable`, `server_error` (5xx), `throttled` (still 429
+after waiting ~60 s). It only happens before Blablador produced any output for the task. Results,
+`get_task_result` and `list_tasks` show `backend` and `model`. There are two queues: local runs one task
+at a time as before (one GPU), Blablador up to `BLABLADOR_CONCURRENCY` at once, so both can run side by side.
+Blablador answers are tidied: narrow and no-break spaces (U+202F, U+00A0) become spaces, U+2011 becomes `-`,
+and `【3】` becomes `[3]` (other `【…】` become plain text).
+
+**blablador-guard** ([blablador_guard.py](blablador_guard.py)) runs inside the delegate server (root, in
+hermes-box) on `127.0.0.1:11436`. It is the only holder of the key, read from `/app/data/blablador_key`
+(mode 600, in the root-only `/app/data`): Hermes can reach the guard but can't read the key. It forwards
+only `POST /v1/chat/completions` and `GET /v1/models`, only for the task ids it is running right now (so
+interactive Hermes sessions can't spend the key) and only for the models in `BLABLADOR_MODELS`. It adds the
+real `Authorization` header, streams responses, waits and retries on 429 (`Retry-After`, up to ~60 s per
+request), counts tokens per task, and refuses further calls once a task passes `BLABLADOR_JOB_TOKENS`
+(250,000 by default; alias-code once used 330K tokens retrying a stubborn page). Blablador runs also get
+`--max-turns 15` (`BLABLADOR_MAX_TURNS`) and the usual `DELEGATE_RUN_BUDGET_S`. Error bodies are scrubbed
+of the key before they are passed on; nothing logs headers. `GET /health` reports `blablador`: `ok`,
+`missing_key`, `invalid_key` or `unreachable` (checked at most once a minute).
+
+**Key setup.** Get a key at [token.blablador.fz-juelich.de](https://token.blablador.fz-juelich.de) (it starts
+with `blablador-`), put it in `.env` as `BLABLADOR_API_KEY=...`, and run `.\push-token.ps1`: it copies the
+key into the container's key file (and skips quietly if there is none) and restarts the container. The key
+in use since 14 Dec 2026 is an old GitLab-style `glpat-` token; it works, but should be replaced by a
+`blablador-` key from that page.
+
+**Settings** (docker-compose.yml, overridable from `.env`):
+
+| setting | default | |
+|---|---|---|
+| `DELEGATE_DEFAULT_BACKEND` | `auto` | what `backend="auto"` means: `auto`, `blablador` or `local` |
+| `BLABLADOR_MODEL` | `alias-code` | the model Blablador tasks use (named in Claude's instructions) |
+| `BLABLADOR_MODELS` | `alias-code,alias-fast,alias-large` | what the guard lets through |
+| `BLABLADOR_CONCURRENCY` | `2` | Blablador tasks at once |
+| `BLABLADOR_MAX_TURNS` | `15` | Hermes tool-calling turns per Blablador task (local: 20) |
+| `BLABLADOR_JOB_TOKENS` | `250000` | per-task token cap enforced by the guard |
+| `BLABLADOR_KEY_FILE` | `/app/data/blablador_key` | written by push-token.ps1 |
+
+**Privacy and terms.** A Blablador task sends the brief, and the pages Hermes reads, to Forschungszentrum
+Jülich in Germany. Blablador is a research service, **not a commercial service** and has no SLA: academic use
+is free, and commercial use needs permission from Forschungszentrum Jülich. Its docs say the default frontend
+does not log conversations and that only operational counters are recorded. Claude's instructions tell it to
+use `backend="local"` when you say a task must stay on the laptop or the brief contains private or
+confidential data.
+
+**Benchmark** (14 Dec 2026). Two web-research tasks, each run once per model through `hermes chat --oneshot -t
+web --max-turns 30` straight against Blablador, one run at a time, 4-minute cap. Task A: current Ollama and
+Docker Desktop versions with sources. Task B: Tavily, Brave Search API and Exa free tiers (requests, rate
+limits, card) with sources. Times are wall clock, tools are search/extract calls, tokens are Hermes's in/out.
+
+| model | A: time · tools · tokens | A correct | B: time · tools · tokens | B correct | sources |
+|---|---|---|---|---|---|
+| `alias-code` | 21 s · 2/4 · 74K/3.3K | yes | 20 s · 5/2 · 72K/2.5K | all 9 facts | official |
+| `alias-mistral-large` | 35 s · 4/0 · 24K/0.5K | yes | 60 s · 5/2 · 61K/1.0K | all 9 facts | mostly official |
+| `alias-huge` | 62 s · 2/3 · 57K/1.3K | yes | 103 s · 4/3 · 56K/2.6K | all 9 facts | official + some secondary |
+| `alias-glm-5.3-flash` | 70–194 s · 2/6 · 98K/7.8K | yes | 70 s · 4/3 · 53K/2.8K | missed Tavily's rate limit | mostly official |
+| `alias-fast` | 45 s · 5/5 · 207K/2.9K | Docker date off by a day | 27 s · 4/1 · 36K/1.6K | 2 Exa facts wrong | third-party; U+202F and 【】 |
+| `alias-kimi-k31-pro` | timeout | – | timeout | – | ~30–45 s per model turn |
+| `alias-deepseek-v41-flash-booster` | HTTP 400 | – | HTTP 400 | – | – |
+
+No 429s and no malformed tool calls in any run. `alias-deepseek-v41-flash-booster` rejects the
+`reasoning_effort` value Hermes sends ("must be low, high, xhigh, max, or an integer within [1, 100]"), so it
+can't be used from Hermes as configured. `alias-kimi-k31-pro` was too slow to answer within 4 minutes. Earlier
+the same day the local 9B took 205 s on a similar task.
+
+**Why `alias-code` is the default:** it was the fastest model that got every fact right on both tasks, cited
+official vendor pages, wrote honest `Gaps:` lines and produced clean text. `alias-mistral-large` is the
+best alternative (fewest tokens), and `alias-huge` the most careful but 3–5× slower. To try another model,
+add it to `BLABLADOR_MODELS` and set `BLABLADOR_MODEL`. Aliases change without notice, so re-check
+`GET /v1/models` (Blablador's docs say not to hardcode experimental aliases).
+
+**Usage.** `usage.py` and the console's Savings tab split tasks by backend (tasks from before count as
+local) and show the Blablador tokens the guard counted.
+
+**Credits.** Blablador is built and run by the AI@JSC team (Simulation and Data Lab Applied Machine
+Learning) at the Jülich Supercomputing Centre, Forschungszentrum Jülich. This project only calls its public
+API; it is not affiliated with or endorsed by FZJ. If Blablador helps with published work, please acknowledge
+it as its docs ask, for example: "The authors acknowledge the use of Helmholtz Blablador, the large language
+model service of the Jülich Supercomputing Centre (JSC) at Forschungszentrum Jülich." The
+[acknowledgements page](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_acknowledgements) has the
+full and long forms, and asks you to name and cite the actual model rather than the alias.
+
+- Web interface: [helmholtz-blablador.fz-juelich.de](https://helmholtz-blablador.fz-juelich.de)
+- API access: [docs](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_api_access/)
+- Models: [list](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_models/)
+- Rate limits: [docs](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits)
+- Legal notice: [FZJ](https://sdlaml.pages.jsc.fz-juelich.de/ai/legal)
+
+Each model keeps its own licence (some are non-commercial only), and Blablador's terms apply. Get your own key;
+never share one.
 
 ## Adding capabilities later
 

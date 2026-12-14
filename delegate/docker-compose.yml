@@ -24,6 +24,15 @@ services:
       HERMES_ONESHOT_APPROVALS: approve
       # Shown to Hermes (in SOUL.md) so it can tell you where on Windows the files it saved are.
       HERMES_DOWNLOADS_WINDOWS: ${HERMES_DOWNLOADS_DIR:-hermes-work/downloads in the hermes-local-stack folder}
+      # Blablador backend (blablador_guard.py, on 127.0.0.1:11436 inside the container). The key is not passed
+      # here: push-token.ps1 copies BLABLADOR_API_KEY from .env into this root-only file.
+      BLABLADOR_KEY_FILE: /app/data/blablador_key
+      DELEGATE_DEFAULT_BACKEND: ${DELEGATE_DEFAULT_BACKEND:-auto}     # auto (Blablador, local fallback) | blablador | local
+      BLABLADOR_MODEL: ${BLABLADOR_MODEL:-alias-code}
+      BLABLADOR_MODELS: ${BLABLADOR_MODELS:-alias-code,alias-fast,alias-large}   # what the guard lets through
+      BLABLADOR_CONCURRENCY: ${BLABLADOR_CONCURRENCY:-2}
+      BLABLADOR_MAX_TURNS: ${BLABLADOR_MAX_TURNS:-15}
+      BLABLADOR_JOB_TOKENS: ${BLABLADOR_JOB_TOKENS:-250000}           # per task; the guard stops a task past it
     # The Hermes Webapp (browser Hermes Desktop): box/webapp-start.sh keeps the gateway that serves it up,
     # then runs the normal box/entrypoint.sh. Remove this line and the 9120 port/volume lines to go back.
     entrypoint: ["/bin/sh", "/app/box/webapp-start.sh"]
