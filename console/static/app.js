@@ -40,6 +40,8 @@ function show(tab) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === tab));
   location.hash = tab;
+  document.body.classList.toggle("wide", tab === "hermes");
+  if (tab === "chat") $("#tab-classic-chat").hidden = false;   // the classic chat, reachable at #chat
   loaders[tab]?.();
 }
 document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.tab)));
@@ -490,6 +492,16 @@ $("#chat-input").onkeydown = (ev) => {
   if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#chat-form").requestSubmit(); }
 };
 loaders.chat = loadChats;
+
+// ------------------------------------------------------------------ hermes (the Webapp, framed)
+loaders.hermes = async () => {
+  const frame = $("#hermes-frame");
+  if (frame.src) return;   // loaded once; the Webapp keeps its own state
+  const up = await fetch("/hermes/api/status").then((r) => r.ok).catch(() => false);
+  $("#hermes-down").hidden = up;
+  frame.hidden = !up;
+  if (up) frame.src = "/hermes/";
+};
 
 const tabFromHash = () => (document.getElementById(location.hash.slice(1))?.classList.contains("tab") ? location.hash.slice(1) : "overview");
 window.addEventListener("hashchange", () => { if (!$("#" + tabFromHash()).classList.contains("active")) show(tabFromHash()); });

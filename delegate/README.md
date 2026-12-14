@@ -129,6 +129,7 @@ Request-header auth is a beta for some organizations; auth settings can't be edi
 | Load / unload the model | hermes-console (Overview tab), or `.\warm.ps1 on|off|status` |
 | Tokens saved | `.\usage.ps1 [--days 7]` (method: top of [usage.py](usage.py)) |
 | Test a task | `.\.venv\Scripts\python.exe check.py --task "..."` |
+| Hermes Webapp | The console's **Hermes** tab; setup in [The Hermes Webapp](#the-hermes-webapp-browser-hermes-desktop) |
 | Logs | `docker logs hermes-box`, `docker exec hermes-box tail /app/logs/server.log`, Windows: `logs\host.log` |
 | Restart | `docker restart hermes-box`; helper: `Stop-ScheduledTask hermes-delegate; Start-ScheduledTask hermes-delegate` |
 | Rebuild after code changes | `docker compose up -d --build` (the token and Hermes data live in volumes and survive) |
@@ -140,6 +141,51 @@ Settings: toolsets and time limit in [docker-compose.yml](docker-compose.yml) (`
 `DELEGATE_RUN_BUDGET_S`); `DELEGATE_MODEL` in `.env` (the model keep-warm pins). To change the model, use
 hermes-console's Model tab: it updates Hermes's config, `DELEGATE_MODEL` and the helper together, and the
 connector instructions name whatever `model.default` is (read at server start).
+
+### The Hermes Webapp (browser Hermes Desktop)
+
+Hermes (0.23+) ships the Webapp: the Hermes Desktop interface, served by Hermes's own gateway. hermes-box runs it
+on `127.0.0.1:9120` (published on loopback only) behind a username/password sign-in, and the console shows it as
+its **Hermes** tab, on this PC and on your phone through the console's address (see [console/README.md](../console/README.md)).
+
+**Keeping it up.** Clients start Hermes's gateway on demand with `--idle-exit`, and it would stop (taking the
+Webapp with it) after 10 idle minutes. [box/webapp-start.sh](box/webapp-start.sh), mounted read-only and used as
+the container's entrypoint in [docker-compose.yml](docker-compose.yml), waits for the delegate, runs
+`hermes gateway ensure` (a gateway that never idle-exits), then the normal `box/entrypoint.sh`. One gateway serves
+the Webapp, Claude's tasks and the console chat; it stays resident (~250–400 MB).
+
+**Turning it on** (once; the settings live in the `hermes-data` volume, so they survive rebuilds). Set
+`HERMES_WEBAPP_USERNAME` and `HERMES_WEBAPP_PASSWORD` in `.env` first (letters and digits are easiest to type
+on a phone; compose doesn't pass them into the container). Then, in PowerShell from `delegate/`:
+
+```powershell
+$h = 'env', 'HOME=/opt/data', '/opt/hermes/.venv/bin/hermes'
+docker exec -u hermes hermes-box cp -p /opt/data/config.yaml /opt/data/config.yaml.bak-prewebapp   # backup
+$env_ = Get-Content .env
+$user = ($env_ | ? { $_ -like 'HERMES_WEBAPP_USERNAME=*' }).Split('=',2)[1].Trim()
+($env_ | ? { $_ -like 'HERMES_WEBAPP_PASSWORD=*' }).Split('=',2)[1].Trim() |
+    docker exec -i -u hermes hermes-box @h dashboard password --username $user --password-stdin   # stores a hash
+docker exec -u hermes hermes-box @h config set webapp.enabled true
+docker exec -u hermes hermes-box @h config set webapp.host 0.0.0.0     # inside Docker; the host side stays 127.0.0.1
+docker exec -u hermes hermes-box @h config set webapp.port 9120
+docker exec -u hermes hermes-box @h config set webapp.public_url https://<your-pc>.<your-tailnet>.ts.net:8443/hermes
+docker exec -u hermes hermes-box @h config set gateway.unmanaged_idle_exit_seconds 0
+docker compose up -d --no-build
+```
+
+A `127.0.0.1` bind inside the container isn't reachable through the port publish, so it binds `0.0.0.0` there,
+which also turns the sign-in on. `public_url` is the console's `/hermes` address (without Tailscale,
+`http://127.0.0.1:8770/hermes`).
+
+| | |
+|---|---|
+| Status | `docker exec -u hermes hermes-box env HOME=/opt/data /opt/hermes/.venv/bin/hermes webapp --status` |
+| Change the password | New value in `.env`, the `dashboard password --password-stdin` line above, then restart the gateway |
+| Restart the gateway | `hermes gateway restart` hangs in the container. Instead: `docker exec hermes-box sh -c 'kill $(pgrep -f "gateway run")'`, then `docker exec -u hermes -w /opt/data/workspace hermes-box env HOME=/opt/data /opt/hermes/.venv/bin/hermes gateway ensure` |
+| Undo | Remove the `entrypoint:` line, the `9120` port and the `webapp-start.sh` mount from docker-compose.yml, copy `config.yaml.bak-prewebapp` back over `config.yaml` in the container, `docker compose up -d --no-build` |
+
+The Webapp's settings can show and edit Hermes's `.env` keys (Tavily) to anyone signed in, and its model picker
+skips the console's switch steps: switch models in the console's Model tab.
 
 ### Keeping the model loaded
 

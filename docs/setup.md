@@ -84,6 +84,10 @@ tailscale serve status   # 8443 must say "(tailnet only)"
 Open `https://<your-pc>.<your-tailnet>.ts.net:8443` on a device signed in to the same Tailscale account.
 Details: [console README](../console/README.md).
 
+The console's **Hermes** tab shows the Hermes Webapp (browser Hermes Desktop). Turn it on once as described in
+[delegate/README.md](../delegate/README.md), "The Hermes Webapp" (a sign-in in `delegate/.env`, a few
+`hermes config set` lines).
+
 ## 6. Check it works
 
 ```powershell

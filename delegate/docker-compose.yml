@@ -3,6 +3,9 @@
 #   docker compose logs -f            (logs)
 # The bearer token is not passed here: push-token.ps1 writes it to a root-only file in the delegate-data
 # volume (container environment variables would reach every `docker exec` session, Hermes included).
+# Fixed project name: the volumes are hermes-delegate_hermes-data and hermes-delegate_delegate-data whatever the
+# folder is called (the default would follow the folder name, and a renamed folder would start with empty volumes).
+name: hermes-delegate
 services:
   hermes-box:
     build:
@@ -21,14 +24,19 @@ services:
       HERMES_ONESHOT_APPROVALS: approve
       # Shown to Hermes (in SOUL.md) so it can tell you where on Windows the files it saved are.
       HERMES_DOWNLOADS_WINDOWS: ${HERMES_DOWNLOADS_DIR:-hermes-work/downloads in the hermes-local-stack folder}
+    # The Hermes Webapp (browser Hermes Desktop): box/webapp-start.sh keeps the gateway that serves it up,
+    # then runs the normal box/entrypoint.sh. Remove this line and the 9120 port/volume lines to go back.
+    entrypoint: ["/bin/sh", "/app/box/webapp-start.sh"]
     ports:
       - "127.0.0.1:8765:8765"        # only this laptop; Tailscale Funnel forwards to it
+      - "127.0.0.1:9120:9120"        # Hermes Webapp, loopback only (sign-in: dashboard.basic_auth)
     volumes:
       - hermes-data:/opt/data        # Hermes's home: config, Tavily key, memories, its workspace
       - delegate-data:/app/data      # task history and results (root-only)
       # The one Windows folder Hermes can see: files it downloads or makes for you land here, and it can
       # read what you put here. Nothing else on Windows is mounted, and no Docker socket.
       - ${HERMES_DOWNLOADS_DIR:-../hermes-work/downloads}:/opt/data/downloads
+      - ./box/webapp-start.sh:/app/box/webapp-start.sh:ro
     cap_add: [NET_ADMIN]             # firewall only; dropped before the server starts
     cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT]
     security_opt: ["no-new-privileges:true"]

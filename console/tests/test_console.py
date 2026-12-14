@@ -239,3 +239,64 @@ def test_image_attachments(tmp_path):
     cmd = backend.ChatRunner(None).command("", "/opt/data/workspace/.console-images/x.jpg")
     assert "HERMES_CONSOLE_IMAGE=/opt/data/workspace/.console-images/x.jpg" in cmd and "--image" not in cmd[cmd.index("-c") + 1]
     compile(backend.REASONING_PATCH, "patch", "exec")
+
+
+def test_webapp_proxy(monkeypatch):
+    """/hermes/ is proxied to the Webapp behind the console's own Host/Tailscale guards, framable only by itself."""
+    import webapp_proxy
+    assert webapp_proxy.is_webapp_path("/hermes") and webapp_proxy.is_webapp_path("/hermes/api/ws")
+    assert not webapp_proxy.is_webapp_path("/hermesx") and not webapp_proxy.is_webapp_path("/api/hermes")
+    assert webapp_proxy.upstream_path("/hermes") == "/" and webapp_proxy.upstream_path("/hermes/a?b=1") == "/a?b=1"
+    assert webapp_proxy.frame_policy("default-src 'none'; frame-ancestors 'none'") == "default-src 'none'; frame-ancestors 'self'"
+    assert webapp_proxy.frame_policy("") == "frame-ancestors 'self'"
+    assert webapp_proxy.first_cookies("a=new; b=1; a=stale") == "a=new; b=1"   # stale Path=/ duplicates lose
+
+    # A fake Webapp upstream that echoes what it was sent.
+    from http.server import BaseHTTPRequestHandler
+
+    class Upstream(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps({"path": self.path, "host": self.headers["Host"],
+                               "prefix": self.headers["X-Forwarded-Prefix"],
+                               "login": self.headers.get("Tailscale-User-Login")}).encode()
+            self.send_response(200)
+            self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    up = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=up.serve_forever, daemon=True).start()
+    monkeypatch.setattr(webapp_proxy, "UPSTREAM_PORT", up.server_address[1])
+    monkeypatch.setattr(webapp_proxy, "UPSTREAM", f"127.0.0.1:{up.server_address[1]}")
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), console.Handler)
+    port = httpd.server_address[1]
+    console.ALLOWED_HOSTS.update({f"127.0.0.1:{port}"})
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        def get(path, headers=None):
+            req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=headers or {})
+            try:
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    return r.status, dict(r.headers), r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, dict(e.headers), e.read()
+
+        code, headers, body = get("/hermes/api/status?x=1")
+        sent = json.loads(body)
+        assert code == 200 and sent["path"] == "/api/status?x=1" and sent["prefix"] == "/hermes"
+        assert sent["host"] == webapp_proxy.UPSTREAM
+        assert headers["Content-Security-Policy"].endswith("frame-ancestors 'self'") and "X-Frame-Options" not in headers
+        assert get("/hermes/", {"Host": f"evil.example:{port}"})[0] == 421          # same Host guard as the rest
+        console.REMOTE_HOSTS, console.OWNER = {"laptop.tail1.ts.net:8443"}, "me@example.com"
+        remote = {"Host": "laptop.tail1.ts.net:8443"}
+        assert get("/hermes/", remote)[0] == 403                                     # not the owner's login
+        code, _, body = get("/hermes/", {**remote, "Tailscale-User-Login": "me@example.com"})
+        assert code == 200 and json.loads(body)["login"] is None                     # identity not passed on
+    finally:
+        httpd.shutdown()
+        up.shutdown()

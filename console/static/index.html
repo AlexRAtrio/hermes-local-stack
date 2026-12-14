@@ -15,7 +15,8 @@
   <div class="brand"><span class="logo">H</span> Hermes Console</div>
   <nav id="tabs">
     <button data-tab="overview" class="active">Overview</button>
-    <button data-tab="chat">Chat</button>
+    <button data-tab="hermes">Hermes</button>
+    <button data-tab="chat" id="tab-classic-chat" hidden>Chat (classic)</button>
     <button data-tab="model">Model</button>
     <button data-tab="savings">Savings</button>
     <button data-tab="guide">Guide</button>
@@ -43,6 +44,15 @@
     <p class="muted">What Claude handed to Hermes through the connector.</p>
     <div id="recent-tasks" class="muted">Loading…</div>
   </div>
+</section>
+
+<!-- ============================================================ hermes -->
+<!-- The Hermes Webapp (hermes-box's browser Desktop), proxied by the console under /hermes/ (webapp_proxy.py).
+     The previous Chat tab stays at #chat while we try this. -->
+<section id="hermes" class="tab">
+  <iframe id="hermes-frame" title="Hermes" allow="clipboard-read; clipboard-write; microphone; fullscreen"></iframe>
+  <p id="hermes-down" class="muted" hidden>The Hermes Webapp isn't answering on 127.0.0.1:9120. Is hermes-box running?
+    <a href="#chat">Use the classic chat</a>.</p>
 </section>
 
 <!-- ============================================================ chat -->

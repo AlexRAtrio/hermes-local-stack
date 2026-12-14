@@ -33,6 +33,7 @@ if sys.stdout is None or sys.stderr is None:   # pythonw: no console
     sys.stdout = sys.stderr = open(ROOT / "data" / "console.log", "a", encoding="utf-8", buffering=1)
 
 import backend  # noqa: E402
+import webapp_proxy  # noqa: E402
 
 PORT = int(os.environ.get("HERMES_CONSOLE_PORT", "8770"))
 KEY = secrets.token_urlsafe(24)
@@ -171,8 +172,28 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _webapp(self) -> bool:
+        """/hermes/...: the Hermes Webapp, proxied (see webapp_proxy.py). True when this request was one."""
+        if not webapp_proxy.is_webapp_path(urllib.parse.urlparse(self.path).path):
+            return False
+        if self._host_ok():
+            if self.remote:   # which device: Tailscale Serve requests all come from 127.0.0.1
+                log.info("webapp %s %s from %s (%s)", self.command, self.path.split("?")[0],
+                         self.headers.get("Tailscale-User-Login", "?"), (self.headers.get("User-Agent") or "")[:60])
+            if self.headers.get("Upgrade", "").lower() == "websocket":
+                webapp_proxy.proxy_websocket(self, ALLOWED_HOSTS | REMOTE_HOSTS)
+            else:
+                webapp_proxy.proxy_http(self, "https" if self.remote else "http")
+        return True
+
+    def do_PUT(self):
+        if not self._webapp():
+            self._send(405, {"error": "method not allowed"})
+
+    do_PATCH = do_DELETE = do_OPTIONS = do_HEAD = do_PUT
+
     def do_GET(self):
-        if not self._host_ok():
+        if self._webapp() or not self._host_ok():
             return
         url = urllib.parse.urlparse(self.path)
         if url.path == "/ping":
@@ -193,7 +214,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        if not self._host_ok() or not self._key_ok():
+        if self._webapp() or not self._host_ok() or not self._key_ok():
             return
         if self.path == "/api/claude-ai/import":
             return self._import_claude_ai()

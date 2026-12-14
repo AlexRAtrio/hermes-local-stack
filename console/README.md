@@ -6,7 +6,8 @@ directly**, without Claude in between. Part of [hermes-local-stack](../README.md
 | tab | what it does |
 |---|---|
 | **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load / unload the model. Last delegated tasks. |
-| **Chat** | Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **📎 Image**: attach, paste or drop an image to ask about it (needs a vision model such as `qwen4u-vision`). Hermes can then search the web or use the terminal about it. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
+| **Hermes** | The Hermes Webapp (the browser version of Hermes Desktop that hermes-box's gateway serves), inside the console. Chat with live thinking and tool calls, every Hermes session (console chats and Claude's delegated tasks included, resumable), skills, routines (cron), Hermes's config and logs. Sign in with `HERMES_WEBAPP_USERNAME` / `HERMES_WEBAPP_PASSWORD` from `delegate/.env`. See [The Hermes tab](#the-hermes-tab). |
+| **Chat (classic)** | Hidden from the tab bar; open it at `#chat` (its button appears then). Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **📎 Image**: attach, paste or drop an image to ask about it (needs a vision model such as `qwen4u-vision`). Hermes can then search the web or use the terminal about it. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
 | **Model** | The Ollama models already downloaded, and a one-click switch of the model behind Hermes (see below). |
 | **Savings** | Claude tokens saved by delegating, with the per-task table (from `usage.py --json` in hermes-delegate, which replays each task's steps from Hermes's session), and that saving as a share of your Claude usage over the same period. Claude Code is read from its local logs in `~/.claude/projects`. claude.ai is estimated from a data export you import on that tab (claude.ai → Settings → Privacy → Export data). The export has no token counts, so they're estimated from message lengths. Only daily totals are kept, in `data/claude_ai_usage.json`. |
 | **Guide** | What you can do, what you can change and where, how the parts fit together. |
@@ -71,7 +72,31 @@ On another device: install Tailscale, sign in with the **same account** as the l
 The laptop must be on, signed in and not asleep (keep-awake holds it awake while plugged in). If the page doesn't
 load: is Tailscale connected on both devices, with the same account (`tailscale status` on the laptop lists them)?
 
-## How chat works
+## The Hermes tab
+
+hermes-box's gateway serves the Hermes Webapp on `127.0.0.1:9120` (set up in [delegate/README.md](../delegate/README.md), "The Hermes Webapp").
+The console shows it under `/hermes/` on its own address ([webapp_proxy.py](webapp_proxy.py)), so the laptop and
+the phone use the same console address and nothing else is exposed:
+
+- **Why a proxy, not a plain frame:** the Webapp refuses to be framed by any page (`frame-ancestors 'none'`,
+  in Hermes's code, no setting). The console passes `/hermes/*` through to it with `X-Forwarded-Prefix: /hermes`
+  (Hermes then builds its links, cookies and redirects under `/hermes`) and only changes that rule to
+  `frame-ancestors 'self'`. WebSockets (the chat) are tunnelled after the upgrade; their `Origin` must be one of
+  the console's own addresses.
+- **Security:** `/hermes` passes the console's usual guards first (localhost `Host`, or the laptop owner's
+  Tailscale login, never Funnel), then the Webapp's own sign-in. Tailscale identity headers aren't forwarded.
+- **Duplicate cookies:** cookies ignore ports, so a browser that once opened the Webapp directly
+  (`127.0.0.1:9120`, or a separate Serve address for it) also sends same-named cookies with `Path=/`. Hermes keeps the
+  last of duplicate names, which bounced every sign-in back to the sign-in page. The proxy keeps only the first
+  of each name (the `/hermes` one).
+- Requests through Tailscale are logged with the login and the device's browser (`data/console.log`).
+- **Use the Model tab to switch models**, not the Webapp's model picker: that one only sets Hermes's
+  `model.default`, skipping `image_input_mode`, the delegate's model, the unload and the restarts.
+- Images in the Webapp go to Hermes's vision setting, which fails with a text-only model. For images (and
+  **Open in terminal**) use the classic chat at `#chat`.
+- If hermes-box is down, the tab says so and links to the classic chat.
+
+## How chat works (classic chat)
 
 Each message runs `hermes chat --query-file - --oneshot --format stream-json --resume <session>` in the
 container as the `hermes` user. Two details:
@@ -95,6 +120,7 @@ container as the `hermes` user. Two details:
 
 ## Security
 
+- The Hermes tab (`/hermes/`) is a pass-through to the Webapp: see [The Hermes tab](#the-hermes-tab).
 - Listens on 127.0.0.1 only. Every `/api` call needs a random key that's embedded in the page each run and a
   localhost `Host` header, and cross-origin requests are refused: other websites open in your browser can't
   call it (CSRF) or reach it through DNS rebinding.
