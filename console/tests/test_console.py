@@ -300,3 +300,60 @@ def test_webapp_proxy(monkeypatch):
     finally:
         httpd.shutdown()
         up.shutdown()
+
+
+def test_stop_everything_runs_every_step_in_order(monkeypatch):
+    calls = []
+
+    def tool(name, args, timeout=15):
+        calls.append((name, args))
+        if name == "list_tasks":
+            return [{"task_id": "r1", "status": "running"}, {"task_id": "d1", "status": "done"},
+                    {"task_id": "q1", "status": "queued"}]
+        return [{}]
+
+    class Runner:
+        def stop(self):
+            calls.append(("chat_stop",))
+            return True
+
+    pids = [["11", "12", "13"], []]
+    monkeypatch.setattr(backend, "delegate_tool", tool)
+    monkeypatch.setattr(backend, "status_container_running", lambda: True)
+    monkeypatch.setattr(backend, "_hermes_pids", lambda: pids.pop(0))
+    class Done:
+        returncode, stdout, stderr = 0, "", ""
+
+    def fake_run(args, timeout=30, input=None):
+        calls.append(("run", " ".join(args)))
+        return Done()
+    monkeypatch.setattr(backend, "run", fake_run)
+    monkeypatch.setattr(backend.time, "sleep", lambda s: None)
+    monkeypatch.setattr(backend, "_write_warm", lambda on: calls.append(("warm", on)))
+
+    def fake_ollama(path, body=None, timeout=10, base=backend.OLLAMA):
+        calls.append(("ollama", path, (body or {}).get("model")))
+        return {"models": [{"name": "qwen3.5-9b-agent:latest"}]} if path == "/api/ps" else {}
+    monkeypatch.setattr(backend, "ollama", fake_ollama)
+
+    steps = backend.stop_everything(Runner())
+    # queued tasks are cancelled before running ones, finished ones are left alone
+    assert [c[1]["task_id"] for c in calls if c[0] == "cancel_task"] == ["q1", "r1"]
+    runs = [c[1] for c in calls if c[0] == "run"]
+    assert runs[0].endswith("pkill -KILL -u hermes") and runs[1].endswith("gateway ensure")
+    assert ("ollama", "/api/generate", "qwen3.5-9b-agent:latest") in calls and ("warm", False) in calls
+    assert steps[0].startswith("Cancelled 2") and "Stopped the console chat" in steps[1]
+    assert steps[2].startswith("Killed 3") and "gateway" in steps[3] and "Unloaded qwen3.5-9b-agent" in steps[4]
+    assert not any(s.startswith("FAILED") for s in steps)
+
+
+def test_stop_everything_keeps_going_after_a_failure(monkeypatch):
+    def broken(*a, **k):
+        raise backend.Error("the delegate isn't answering")
+    monkeypatch.setattr(backend, "delegate_tool", broken)
+    monkeypatch.setattr(backend, "status_container_running", lambda: False)
+    monkeypatch.setattr(backend, "_write_warm", lambda on: None)
+    monkeypatch.setattr(backend, "ollama", lambda path, body=None, timeout=10, base=None: {"models": []})
+    steps = backend.stop_everything()
+    assert steps[0] == "FAILED: the delegate isn't answering"
+    assert "isn't running" in steps[1] and steps[2].startswith("No model was loaded")

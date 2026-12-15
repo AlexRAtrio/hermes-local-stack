@@ -5,7 +5,7 @@ directly**, without Claude in between. Part of [hermes-local-stack](../README.md
 
 | tab | what it does |
 |---|---|
-| **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load / unload the model. Last delegated tasks. |
+| **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load the model, or **Stop everything and unload** (kill switch, below). Last delegated tasks. |
 | **Hermes** | The Hermes Webapp (the browser version of Hermes Desktop that hermes-box's gateway serves), inside the console. Chat with live thinking and tool calls, every Hermes session (console chats and Claude's delegated tasks included, resumable), skills, routines (cron), Hermes's config and logs. Sign in with `HERMES_WEBAPP_USERNAME` / `HERMES_WEBAPP_PASSWORD` from `delegate/.env`. See [The Hermes tab](#the-hermes-tab). |
 | **Chat (classic)** | Hidden from the tab bar; open it at `#chat` (its button appears then). Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **📎 Image**: attach, paste or drop an image to ask about it (needs a vision model such as `qwen4u-vision`). Hermes can then search the web or use the terminal about it. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
 | **Model** | The Ollama models already downloaded, and a one-click switch of the model behind Hermes (see below). |
@@ -44,6 +44,27 @@ and a 64K context. Switching:
    desktop icon follow;
 4. unloads the old model and restarts hermes-box, so the connector instructions Claude reads name the new
    model. If a delegated task is running it asks first, since the restart would cut it.
+
+## Stop everything (kill switch)
+
+**Stop everything and unload** on the Overview tab (it asks to confirm) stops all Hermes work, then frees the
+GPU. In order, each step running even if an earlier one failed:
+
+1. cancels every queued, then every running, delegated task (through the delegate's own `cancel_task`, with
+   the bearer token from `delegate/.env`);
+2. stops the console chat, if one is answering;
+3. kills every process of the `hermes` user in hermes-box (`pkill -KILL -u hermes`, repeated until none is
+   left). That is the gateway, where every agent loop runs (delegated tasks, console and Webapp chats, cron
+   runs) together with their in-flight Blablador and Ollama calls, plus `hermes chat` clients, open `hermes`
+   terminal sessions, and the commands and headless browsers the agents started. The delegate server runs as
+   root and stays up, so the Claude connector keeps working;
+4. starts the gateway again, idle (`hermes gateway ensure`), so the Hermes tab and new tasks work;
+5. turns keep-warm off and unloads every model Ollama has loaded, not only Hermes's.
+
+Scheduled cron jobs stay scheduled (a run that was going is killed). The page lists what each step did.
+Cancelling a task or pressing Stop in the chat alone only stops the `hermes chat` client: the agent loop in the
+gateway keeps going until it finishes, which is why this button kills the gateway. **Open in terminal** is
+unchanged.
 
 ## From another computer or your phone
 

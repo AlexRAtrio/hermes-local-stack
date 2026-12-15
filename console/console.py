@@ -107,6 +107,8 @@ def api_post(path: str, body: dict, remote: bool = False):
         return {"message": backend.load_model()}
     if path == "/api/model/unload":
         return {"message": backend.unload_model()}
+    if path == "/api/stop-everything":
+        return {"steps": backend.stop_everything(chat)}
     if path == "/api/model/switch":
         return {"steps": backend.switch_model(str(body.get("name", "")), bool(body.get("force")))}
     if path == "/api/terminal":

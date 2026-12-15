@@ -187,6 +187,123 @@ def unload_model() -> str:
     return f"{model} unloaded. Tasks still work: they load it on demand and it unloads 5 minutes later."
 
 
+# ------------------------------------------------------------------ stop everything
+
+DELEGATE_URL = os.environ.get("DELEGATE_URL", "http://127.0.0.1:8765/mcp")
+HERMES_BIN = "/opt/hermes/.venv/bin/hermes"
+
+
+def delegate_tool(name: str, arguments: dict, timeout: float = 15) -> list:
+    """Call one of the delegate's MCP tools (its server is stateless, so one POST is enough) with the bearer
+    token from the delegate's .env. Returns the tool's content items, each JSON-decoded when it can be."""
+    token = read_env().get("DELEGATE_TOKEN", "")
+    if not token:
+        raise Error("DELEGATE_TOKEN isn't set in the delegate's .env")
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+    req = urllib.request.Request(DELEGATE_URL, data=json.dumps(body).encode(), headers={
+        "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+        "Authorization": "Bearer " + token, "MCP-Protocol-Version": "2025-06-18"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            out = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise Error(f"the delegate answered HTTP {e.code}")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise Error(f"the delegate isn't answering ({e})")
+    if "error" in out:
+        raise Error(str(out["error"].get("message", out["error"]))[:300])
+    items = []
+    for c in (out.get("result") or {}).get("content") or []:
+        try:
+            items.append(json.loads(c.get("text", "")))
+        except ValueError:
+            items.append(c.get("text", ""))
+    return items
+
+
+def cancel_delegate_tasks() -> list[str]:
+    """Cancel every queued and running delegated task, queued first so none starts meanwhile."""
+    tasks = [t for t in delegate_tool("list_tasks", {"limit": 200}) if isinstance(t, dict)]
+    live = sorted((t for t in tasks if t.get("status") in ("queued", "running")),
+                  key=lambda t: t.get("status") != "queued")
+    for t in live:
+        delegate_tool("cancel_task", {"task_id": t["task_id"]})
+    return [t["task_id"] for t in live]
+
+
+def kill_hermes_processes() -> int:
+    """Kill every process of the hermes user in hermes-box: the gateway (where every agent loop runs: delegated
+    tasks, console chats, Webapp sessions, cron runs, and their Blablador and Ollama calls), `hermes chat`
+    clients and terminal sessions, and the commands and browsers the agents started. The delegate server runs
+    as root and stays up. Returns how many processes were killed."""
+    killed = 0
+    for _ in range(3):   # a dying gateway can still spawn a child; go again until none is left
+        pids = _hermes_pids()
+        if not pids:
+            return killed
+        killed += len(pids)
+        run(["docker", "exec", "-u", "root", CONTAINER, "pkill", "-KILL", "-u", "hermes"], timeout=15)
+        time.sleep(1)
+    if _hermes_pids():
+        raise Error("some Hermes processes are still running in hermes-box after three tries")
+    return killed
+
+
+def _hermes_pids() -> list[str]:
+    p = run(["docker", "exec", "-u", "root", CONTAINER, "pgrep", "-u", "hermes"], timeout=15)
+    if p.returncode > 1:   # 1 = none found
+        raise Error("pgrep failed in hermes-box: " + (p.stderr or p.stdout).strip()[-300:])
+    return p.stdout.split()
+
+
+def start_gateway() -> None:
+    """Start Hermes's gateway again (empty: no agent running), so the Hermes tab and new tasks work."""
+    p = run(["docker", "exec", "-d", "-u", "hermes", "-w", WORKDIR, "-e", "HOME=/opt/data", CONTAINER,
+             HERMES_BIN, "gateway", "ensure"], timeout=20)
+    if p.returncode != 0:
+        raise Error("couldn't start the gateway again: " + (p.stderr or p.stdout).strip()[-300:])
+
+
+def unload_all_models() -> list[str]:
+    """Turn keep-warm off and unload every model Ollama has in memory."""
+    _write_warm(False)
+    names = [m.get("name") or m.get("model") for m in ollama("/api/ps").get("models", [])]
+    for name in names:
+        ollama("/api/generate", {"model": name, "keep_alive": 0}, timeout=30)
+    return names
+
+
+def stop_everything(chat_runner=None) -> list[str]:
+    """The console's kill switch. Each step runs even if an earlier one failed; returns one line per step."""
+    steps = []
+
+    def step(fn, ok):
+        try:
+            steps.append(ok(fn()))
+        except Error as e:
+            steps.append(f"FAILED: {e}")
+
+    step(cancel_delegate_tasks,
+         lambda ids: f"Cancelled {len(ids)} delegated task(s)" + (f": {', '.join(ids)}" if ids else ""))
+    if chat_runner is not None:
+        step(chat_runner.stop, lambda s: "Stopped the console chat" if s else "No console chat was running")
+    if status_container_running():
+        step(kill_hermes_processes,
+             lambda n: f"Killed {n} Hermes process(es) in hermes-box (agent loops, Blablador and Ollama calls, "
+                       "commands, browsers, terminal sessions)")
+        step(start_gateway, lambda _: "Started Hermes's gateway again, idle")
+    else:
+        steps.append("hermes-box isn't running: nothing to kill there")
+    step(unload_all_models,
+         lambda names: ("Unloaded " + ", ".join(names) if names else "No model was loaded") + "; keep-warm is off")
+    return steps
+
+
+def status_container_running() -> bool:
+    p = run(["docker", "inspect", "-f", "{{.State.Status}}", CONTAINER], timeout=10)
+    return p.returncode == 0 and p.stdout.strip() == "running"
+
+
 def _quiet(fn, *args):
     try:
         fn(*args)

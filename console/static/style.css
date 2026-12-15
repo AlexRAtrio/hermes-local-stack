@@ -48,6 +48,7 @@ label.btn:hover { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.wide { width: 100%; }
+button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 12.5px Consolas, monospace; }
 pre { background: var(--code); padding: 10px 12px; border-radius: 6px; overflow-x: auto; font: 12.5px/1.45 Consolas, monospace; white-space: pre-wrap; }
 pre.diagram { white-space: pre; }

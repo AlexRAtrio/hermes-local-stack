@@ -78,7 +78,6 @@ async function loadStatus() {
     cards.push(card("Mismatch", "check", `Hermes uses ${esc(s.hermes_model)} but keep-warm uses ${esc(s.delegate_model)}: re-select the model in the Model tab.`, "bad"));
   $("#status-cards").innerHTML = cards.join("");
   $("#btn-load").disabled = s.model_loaded && s.keep_warm;
-  $("#btn-unload").disabled = !s.model_loaded && !s.keep_warm;
 }
 
 async function loadRecent() {
@@ -98,10 +97,28 @@ $("#btn-load").onclick = async () => {
   } catch (e) { toast(e.message, true); }
 };
 $("#btn-unload").onclick = async () => {
+  if (!confirm("Stop everything Hermes is doing?\n\nCancels all delegated tasks, stops the console chat, kills every " +
+               "Hermes agent loop, command, browser and terminal session in hermes-box, and unloads every model. " +
+               "Work in progress is lost."))
+    return;
+  const btn = $("#btn-unload"), box = $("#stop-result");
+  btn.disabled = true;
+  $("#model-msg").textContent = "Stopping everything…";
   try {
-    $("#model-msg").textContent = (await api("/api/model/unload", {})).message;
+    const steps = (await api("/api/stop-everything", {})).steps;
+    const failed = steps.some(l => l.startsWith("FAILED"));
+    box.className = failed ? "bad-box" : "ok-box";
+    box.innerHTML = steps.map(l => `<div>${esc(l)}</div>`).join("");
+    box.hidden = false;
+    $("#model-msg").textContent = failed ? "Done, with failures (see below)." : "Everything stopped.";
+  } catch (e) {
+    $("#model-msg").textContent = "";
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
     loadStatus();
-  } catch (e) { toast(e.message, true); }
+    loadRecent();
+  }
 };
 loaders.overview = () => { loadStatus(); loadRecent(); };
 setInterval(() => { if ($("#overview").classList.contains("active") && !document.hidden) loadStatus(); }, 10000);

@@ -16,7 +16,7 @@ welcome.
 
 | folder | what it is |
 |---|---|
-| [`delegate/`](delegate) | **hermes-delegate**: the MCP server Claude connects to (`delegate_task`, `get_task_result`, `list_tasks`, `cancel_task`), Hermes in the isolated **hermes-box** container with an egress firewall, the Blablador backend (blablador-guard on 127.0.0.1:11436 inside the container holds the key; `backend` auto/blablador/local), and a Windows helper (ollama-guard, keep-warm, keep-awake, and a desktop icon that shows whether the model is loaded). Token-savings report and a printable cheat sheet. |
+| [`delegate/`](delegate) | **hermes-delegate**: the MCP server Claude connects to (`delegate_task`, `get_task_result`, `list_tasks`, `cancel_task`), Hermes in the isolated **hermes-box** container with an egress firewall, the Blablador backend (blablador-guard on 127.0.0.1:11436 inside the container holds the key, watches every stream and switches to the next model when one is silent or slow; `backend` auto/blablador/local), and a Windows helper (ollama-guard, keep-warm, keep-awake, and a desktop icon that shows whether the model is loaded). Token-savings report and a printable cheat sheet. |
 | [`console/`](console) | **Hermes Console**: a local web app (127.0.0.1:8770) for status, loading and switching the model, token savings, logs, and the **Hermes** tab: the Hermes Webapp (browser Hermes Desktop) with live thinking and tool calls, every Hermes session, skills and routines; plus a classic chat with images for vision models. Reachable from your phone over Tailscale Serve, tailnet only. |
 | [`lab/`](lab) | A playground for trying models in Ollama: streaming chat, one-shot prompts, side-by-side comparisons, a benchmark (`bench.py`) and a blind A/B test. The model comparisons behind the default choice are in its README. |
 | [`skills/hermes-delegate/`](skills/hermes-delegate) | A Claude skill that teaches Claude when to delegate to Hermes, how to brief it, and how to use its answer. |
@@ -61,8 +61,8 @@ token; the console is never put on Funnel. Read [SECURITY.md](SECURITY.md) befor
 
 ```powershell
 cd lab;      python -m pytest -q tests    # 10 tests
-cd delegate; python -m pytest -q tests    # 24 tests (fake Hermes and fake Blablador, no model, no network)
-cd console;  python -m pytest -q tests    # 11 tests
+cd delegate; python -m pytest -q tests    # 29 tests (fake Hermes and fake Blablador, no model, no network)
+cd console;  python -m pytest -q tests    # 13 tests
 ```
 
 CI runs them on Windows and Linux.
