@@ -9,7 +9,12 @@ and a dummy API key. The guard:
   - replaces whatever Authorization Hermes sent with the real key, read from a root-only file,
   - streams responses through unbuffered,
   - waits and retries on 429 (Retry-After), up to about a minute per request,
-  - counts tokens per job, and stops a job that goes past its token cap.
+  - watches every streamed answer: if a model sends no first token within BLABLADOR_FIRST_TOKEN_S, or
+    answers 5xx, the same request goes to the next model of BLABLADOR_FALLBACKS (before anything reached
+    Hermes, so Hermes never notices); a stream that stalls for BLABLADOR_STALL_S is cut (Hermes retries the
+    call), and a model that stalls, times out or streams slower than BLABLADOR_MIN_TPS is skipped by every
+    task for BLABLADOR_DEMOTE_S,
+  - counts tokens per job (an optional cap, BLABLADOR_JOB_TOKENS, is off by default).
 
 The key never appears in a response, a log line or a job file: error bodies from Blablador are scrubbed
 before they are passed on, and nothing logs headers.
@@ -21,6 +26,7 @@ import json
 import logging
 import os
 import re
+import socket
 import ssl
 import threading
 import time
@@ -57,6 +63,30 @@ class JobStats:
     throttled: int = 0             # 429s that were still 429 after waiting
     last_error: str = ""           # unreachable | server_error | invalid_key | missing_key | throttled | token_cap
     errors: list[str] = field(default_factory=list)
+    model: str = ""                # the model answering (or last to answer) this job
+    switches: list[str] = field(default_factory=list)   # "alias-code -> alias-mistral-large: no first token in 20s"
+    streaming: bool = False        # a model is streaming an answer right now
+    waiting_since: float = 0.0     # monotonic time a request was sent and no token has come back yet
+    last_token: float = 0.0        # monotonic time of the last streamed token
+    tok_per_s: float = 0.0         # speed of the last (or current) stream, output tokens per second
+
+    def live(self) -> dict:
+        """What the model is doing right now, for get_task_result while the task runs."""
+        now = time.monotonic()
+        out = {"model": self.model, "calls": self.requests}
+        if self.streaming:
+            out["state"] = "streaming"
+            out["last_token_s_ago"] = round(now - self.last_token, 1)
+        elif self.waiting_since:
+            out["state"] = "waiting for the first token"
+            out["waiting_s"] = round(now - self.waiting_since, 1)
+        else:
+            out["state"] = "idle (Hermes is running a tool)"
+        if self.tok_per_s:
+            out["tok_per_s"] = round(self.tok_per_s, 1)
+        if self.switches:
+            out["switches"] = self.switches[-5:]
+        return out
 
     def tokens(self) -> dict:
         return {"input": self.prompt_tokens, "output": self.completion_tokens,
@@ -66,14 +96,18 @@ class JobStats:
 class BlabladorGuard:
     def __init__(self, key_file: str | Path | None, upstream: str = "https://api.blablador.fz-juelich.de",
                  models: str = "alias-code,alias-fast,alias-large", port: int = 11436,
-                 job_token_cap: int = 250_000, max_throttle_wait_s: float = 60, timeout_s: float = 900,
-                 key: str = ""):
+                 job_token_cap: int = 0, max_throttle_wait_s: float = 60, timeout_s: float = 900,
+                 key: str = "", fallbacks: str = "alias-code,alias-mistral-large,alias-huge",
+                 first_token_s: float = 20, stall_s: float = 60, min_tps: float = 5, demote_s: float = 600):
         self.key_file = Path(key_file) if key_file else None
         self._fallback_key = key            # Windows/no-container use: the key from the environment
         u = urlsplit(upstream)
         self.scheme, self.host = u.scheme or "https", u.hostname or ""
         self.port_upstream = u.port or (443 if self.scheme == "https" else 80)
-        self.models = {m.strip() for m in models.split(",") if m.strip()}
+        self.fallbacks = [m.strip() for m in fallbacks.split(",") if m.strip()]
+        self.models = {m.strip() for m in models.split(",") if m.strip()} | set(self.fallbacks)
+        self.first_token_s, self.stall_s, self.min_tps, self.demote_s = first_token_s, stall_s, min_tps, demote_s
+        self._demoted: dict[str, tuple[float, str]] = {}   # model -> (until, why)
         self.port = port
         self.job_token_cap = job_token_cap
         self.max_throttle_wait_s = max_throttle_wait_s
@@ -132,6 +166,28 @@ class BlabladorGuard:
 
     def stats(self, job_id: str) -> JobStats | None:
         return self._jobs.get(job_id)
+
+    # ------------------------------------------------------------ model choice
+
+    def demote(self, model: str, why: str) -> None:
+        """Skip this model for demote_s seconds, for every task, when another model is available."""
+        with self._lock:
+            self._demoted[model] = (time.monotonic() + self.demote_s, why)
+        log.warning("Blablador %s demoted for %ss: %s", model, self.demote_s, why)
+
+    def demoted(self) -> dict[str, str]:
+        now = time.monotonic()
+        with self._lock:
+            return {m: why for m, (until, why) in self._demoted.items() if until > now}
+
+    def order(self, requested: str) -> list[str]:
+        """Models to try for a request, best first: the requested one and then the other fallbacks in their
+        order (a model outside the fallback list is tried alone), models demoted lately last."""
+        if requested not in self.fallbacks:
+            return [requested]
+        chain = [requested] + [m for m in self.fallbacks if m != requested]
+        slow = self.demoted()
+        return [m for m in chain if m not in slow] + [m for m in chain if m in slow]
 
     def base_url(self, job_id: str) -> str:
         return f"http://127.0.0.1:{self.port}/job/{job_id}/v1"
@@ -192,6 +248,10 @@ class _Body:
     def read1(self, n):
         return self.resp.read1(n)
 
+    def timeout(self, seconds: float) -> None:
+        if self.conn.sock is not None:
+            self.conn.sock.settimeout(max(0.1, seconds))
+
     def read(self):
         return self.resp.read()
 
@@ -239,31 +299,47 @@ def make_handler(guard: BlabladorGuard):
             if not guard.key():
                 stats.last_error = "missing_key"
                 return self._reply(503, "no Blablador key is set up")
-            if stats.prompt_tokens + stats.completion_tokens >= guard.job_token_cap:
+            if guard.job_token_cap and stats.prompt_tokens + stats.completion_tokens >= guard.job_token_cap:
                 stats.last_error = "token_cap"
                 return self._reply(400, f"this task used its Blablador budget of {guard.job_token_cap} tokens: "
                                         "stop and answer with what you have")
-            streaming = False
-            if self.command == "POST":
-                req = json.loads(body)
-                if req.get("stream"):   # ask for a final usage chunk so tokens can be counted
-                    streaming = True
-                    req.setdefault("stream_options", {})["include_usage"] = True
-                    body = json.dumps(req).encode()
             headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
             headers["Accept-Encoding"] = "identity"
             stats.requests += 1
+            if self.command != "POST":
+                return self._forward_plain(stats, job_id, path, body, headers)
+            req = json.loads(body)
+            streaming = bool(req.get("stream"))
+            if streaming:   # ask for a final usage chunk so tokens can be counted
+                req.setdefault("stream_options", {})["include_usage"] = True
+            order = guard.order(req.get("model", ""))
+            for i, model in enumerate(order):
+                last = i == len(order) - 1
+                req["model"] = model
+                stats.model = model
+                outcome = self._try_model(stats, job_id, path, json.dumps(req).encode(), headers, streaming, last)
+                if outcome is None:          # answered (or failed for good): done
+                    return
+                nxt = order[i + 1]
+                stats.switches.append(f"{model} -> {nxt}: {outcome}")
+                log.warning("job %s: %s, switching to %s", job_id, outcome, nxt)
+
+        def _upstream(self, stats, job_id, path, body, headers, timeout):
+            """Send the request, waiting out 429s. Returns (code, headers, resp) or None after replying."""
             deadline = time.monotonic() + guard.max_throttle_wait_s
             while True:
                 try:
-                    code, rheaders, resp = guard._request(self.command, path, body, headers, guard.timeout_s)
+                    code, rheaders, resp = guard._request(self.command, path, body, headers, timeout)
+                except socket.timeout:
+                    raise
                 except (OSError, http.client.HTTPException) as e:
                     stats.last_error = "unreachable"
                     stats.errors.append("unreachable")
                     log.warning("job %s: Blablador unreachable (%s)", job_id, type(e).__name__)
-                    return self._reply(502, "Blablador is unreachable")
+                    self._reply(502, "Blablador is unreachable")
+                    return None
                 if code != 429:
-                    break
+                    return code, rheaders, resp
                 wait = _retry_after(rheaders)
                 resp.read()
                 resp.close()
@@ -272,47 +348,158 @@ def make_handler(guard: BlabladorGuard):
                     stats.last_error = "throttled"
                     stats.errors.append("throttled")
                     log.warning("job %s: Blablador still throttling after %ss", job_id, guard.max_throttle_wait_s)
-                    return self._reply(429, "Blablador is rate-limiting this key; try later")
+                    self._reply(429, "Blablador is rate-limiting this key; try later")
+                    return None
                 log.info("job %s: Blablador 429, waiting %.0fs", job_id, wait)
                 time.sleep(wait)
+
+        def _pass_error(self, stats, job_id, path, code, resp):
+            text = guard.scrub(resp.read().decode("utf-8", "replace"))
+            kind = "invalid_key" if code in (401, 403) else "server_error" if code >= 500 else f"http_{code}"
+            stats.last_error = kind
+            stats.errors.append(kind)
+            if kind == "invalid_key":
+                guard.forget_health()
+            log.warning("job %s: Blablador %s on %s", job_id, code, path)
+            data = text.encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _forward_plain(self, stats, job_id, path, body, headers):
+            got = self._upstream(stats, job_id, path, body, headers, guard.timeout_s)
+            if got is None:
+                return
+            code, rheaders, resp = got
             try:
                 if code >= 400:
-                    text = guard.scrub(resp.read().decode("utf-8", "replace"))
-                    kind = "invalid_key" if code in (401, 403) else "server_error" if code >= 500 else f"http_{code}"
-                    stats.last_error = kind
-                    stats.errors.append(kind)
-                    if kind == "invalid_key":
-                        guard.forget_health()
-                    log.warning("job %s: Blablador %s on %s", job_id, code, path)
-                    data = text.encode()
-                    self.send_response(code)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
-                    return
+                    return self._pass_error(stats, job_id, path, code, resp)
+                data = resp.read()
                 self.send_response(code)
                 for k, v in rheaders:
                     if k.lower() not in HOP_BY_HOP:
                         self.send_header(k, v)
-                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                tail = b""
-                while True:   # stream unbuffered; keep a tail to find the usage numbers
-                    chunk = resp.read1(65536)
-                    if not chunk:
-                        break
-                    tail = (tail + chunk)[-65536:] if streaming else tail + chunk
-                    self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
-                    self.wfile.flush()
-                self.wfile.write(b"0\r\n\r\n")
-                if self.command == "POST":
-                    stats.ok += 1
-                    _count(stats, tail, streaming)
-            except (OSError, http.client.HTTPException) as e:
-                log.warning("job %s: stream broken (%s)", job_id, type(e).__name__)
+                self.wfile.write(data)
             finally:
                 resp.close()
+
+        def _try_model(self, stats, job_id, path, body, headers, streaming, last):
+            """One model's attempt at a chat completion. Returns None once a reply went to Hermes, or the
+            reason to try the next model (only while nothing has been sent to Hermes yet)."""
+            model = stats.model
+            sent = time.monotonic()
+            stats.waiting_since, stats.streaming = sent, False
+            # Not the last model: give up on it after first_token_s. The last one gets the whole timeout.
+            wait = guard.timeout_s if last else guard.first_token_s
+            try:
+                got = self._upstream(stats, job_id, path, body, headers, wait)
+            except socket.timeout:
+                guard.demote(model, f"no reply in {guard.first_token_s:.0f}s")
+                stats.waiting_since = 0.0
+                return f"no reply in {guard.first_token_s:.0f}s"
+            if got is None:
+                stats.waiting_since = 0.0
+                return None
+            code, rheaders, resp = got
+            try:
+                if code >= 500 and not last:
+                    resp.read()
+                    stats.errors.append("server_error")
+                    guard.demote(model, f"HTTP {code}")
+                    return f"HTTP {code}"
+                if code >= 400:
+                    self._pass_error(stats, job_id, path, code, resp)
+                    return None
+                if not streaming:
+                    return self._send_whole(stats, code, rheaders, resp, sent, wait, last)
+                return self._stream(stats, job_id, code, rheaders, resp, sent, wait, last)
+            except socket.timeout:   # only reached before anything was sent to Hermes
+                guard.demote(model, f"no first token in {guard.first_token_s:.0f}s")
+                return f"no first token in {guard.first_token_s:.0f}s"
+            except (OSError, http.client.HTTPException) as e:
+                log.warning("job %s: stream broken (%s)", job_id, type(e).__name__)
+                return None
+            finally:
+                stats.waiting_since, stats.streaming = 0.0, False
+                resp.close()
+
+        def _send_whole(self, stats, code, rheaders, resp, sent, wait, last):
+            resp.timeout(max(0.1, sent + wait - time.monotonic()))
+            data = resp.read()
+            self.send_response(code)
+            for k, v in rheaders:
+                if k.lower() not in HOP_BY_HOP:
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            stats.ok += 1
+            _count(stats, data, False)
+            return None
+
+        def _stream(self, stats, job_id, code, rheaders, resp, sent, wait, last):
+            model = stats.model
+            # Hold the stream back until the first real token (text, reasoning or a tool call): until then
+            # nothing has reached Hermes, so a silent model can still be swapped for the next one.
+            held = b""
+            while not FIRST_TOKEN.search(held):
+                left = sent + wait - time.monotonic()
+                if left <= 0:
+                    raise socket.timeout()
+                resp.timeout(left)
+                chunk = resp.read1(65536)
+                if not chunk:
+                    break
+                held += chunk
+            first = time.monotonic()
+            stats.waiting_since, stats.streaming, stats.last_token = 0.0, True, first
+            self.send_response(code)
+            for k, v in rheaders:
+                if k.lower() not in HOP_BY_HOP:
+                    self.send_header(k, v)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            tail, out_chars = b"", 0
+
+            def write(chunk):
+                nonlocal tail, out_chars
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+                self.wfile.flush()
+                tail = (tail + chunk)[-65536:]
+                out_chars += _delta_chars(chunk)
+                if out_chars and time.monotonic() - first > 1:
+                    stats.tok_per_s = out_chars / 4 / (time.monotonic() - first)
+
+            if held:
+                write(held)
+            resp.timeout(guard.stall_s)
+            while True:   # stream unbuffered
+                try:
+                    chunk = resp.read1(65536)
+                except socket.timeout:
+                    # Already streaming to Hermes, so this request can't move: cut it (Hermes retries the
+                    # call, and the retry goes to the next model).
+                    guard.demote(model, f"stream stalled for {guard.stall_s:.0f}s")
+                    stats.switches.append(f"{model}: stream stalled for {guard.stall_s:.0f}s, cut")
+                    stats.errors.append("stalled")
+                    log.warning("job %s: %s stalled for %ss, cutting the stream", job_id, model, guard.stall_s)
+                    self.close_connection = True
+                    return None
+                if not chunk:
+                    break
+                stats.last_token = time.monotonic()
+                write(chunk)
+            self.wfile.write(b"0\r\n\r\n")
+            stats.ok += 1
+            _count(stats, tail, True)
+            took = time.monotonic() - first
+            if took > 10 and out_chars and out_chars / 4 / took < guard.min_tps:
+                guard.demote(model, f"streamed {out_chars / 4 / took:.1f} tok/s")
+            return None
 
         do_GET = do_POST = _proxy
 
@@ -322,6 +509,15 @@ def make_handler(guard: BlabladorGuard):
         do_PUT = do_PATCH = do_HEAD = do_DELETE
 
     return Handler
+
+
+FIRST_TOKEN = re.compile(rb'"(?:content|reasoning_content|reasoning)"\s*:\s*"[^"]|"tool_calls"\s*:\s*\[\s*\{|\[DONE\]')
+_DELTA = re.compile(rb'"(?:content|reasoning_content|reasoning|arguments)"\s*:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def _delta_chars(chunk: bytes) -> int:
+    """Roughly how many characters of model output a piece of an SSE stream holds."""
+    return sum(len(m.group(1)) for m in _DELTA.finditer(chunk))
 
 
 def _count(stats: JobStats, data: bytes, streaming: bool) -> None:
@@ -352,5 +548,10 @@ def from_env(env=os.environ) -> BlabladorGuard:
         upstream=env.get("BLABLADOR_URL", "https://api.blablador.fz-juelich.de"),
         models=env.get("BLABLADOR_MODELS", "alias-code,alias-fast,alias-large"),
         port=int(env.get("BLABLADOR_GUARD_PORT", "11436")),
-        job_token_cap=int(env.get("BLABLADOR_JOB_TOKENS", "250000")),
+        job_token_cap=int(env.get("BLABLADOR_JOB_TOKENS", "0")),
+        fallbacks=env.get("BLABLADOR_FALLBACKS", "alias-code,alias-mistral-large,alias-huge"),
+        first_token_s=float(env.get("BLABLADOR_FIRST_TOKEN_S", "20")),
+        stall_s=float(env.get("BLABLADOR_STALL_S", "60")),
+        min_tps=float(env.get("BLABLADOR_MIN_TPS", "5")),
+        demote_s=float(env.get("BLABLADOR_DEMOTE_S", "600")),
         key=env.pop("BLABLADOR_API_KEY", "") if hasattr(env, "pop") else "")

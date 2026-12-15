@@ -130,6 +130,7 @@ Request-header auth is a beta for some organizations; auth settings can't be edi
 |---|---|
 | Interactive Hermes | `hermes` in any terminal (same as `docker exec -it -w /opt/data/workspace hermes-box hermes`) |
 | Load / unload the model | hermes-console (Overview tab), or `.\warm.ps1 on|off|status` |
+| Stop everything | hermes-console's **Stop everything and unload** (Overview): cancels all tasks, kills every Hermes process in hermes-box, unloads every model. See the console README |
 | Tokens saved | `.\usage.ps1 [--days 7]` (method: top of [usage.py](usage.py)) |
 | Test a task | `.\.venv\Scripts\python.exe check.py --task "..."` |
 | Hermes Webapp | The console's **Hermes** tab; setup in [The Hermes Webapp](#the-hermes-webapp-browser-hermes-desktop) |
@@ -290,11 +291,32 @@ hermes-box) on `127.0.0.1:11436`. It is the only holder of the key, read from `/
 only `POST /v1/chat/completions` and `GET /v1/models`, only for the task ids it is running right now (so
 interactive Hermes sessions can't spend the key) and only for the models in `BLABLADOR_MODELS`. It adds the
 real `Authorization` header, streams responses, waits and retries on 429 (`Retry-After`, up to ~60 s per
-request), counts tokens per task, and refuses further calls once a task passes `BLABLADOR_JOB_TOKENS`
-(250,000 by default; alias-code once used 330K tokens retrying a stubborn page). Blablador runs also get
+request) and counts tokens per task (no cap unless `BLABLADOR_JOB_TOKENS` is set). Blablador runs also get
 `--max-turns 15` (`BLABLADOR_MAX_TURNS`) and the usual `DELEGATE_RUN_BUDGET_S`. Error bodies are scrubbed
 of the key before they are passed on; nothing logs headers. `GET /health` reports `blablador`: `ok`,
 `missing_key`, `invalid_key` or `unreachable` (checked at most once a minute).
+
+**Stream watch and model switching.** alias-code can be slow at busy times (on 15 Dec 2026, calls of 90 to
+300 s instead of 2 to 5 s, which ran a task into the 900 s limit). So the guard watches every answer:
+
+- It holds a streamed answer back until the first real token (text, reasoning or a tool call). If none comes
+  within `BLABLADOR_FIRST_TOKEN_S` (20 s; thinking tokens and tool calls count as tokens), or the model answers 5xx, the same call goes to the next model in
+  `BLABLADOR_FALLBACKS` (`alias-code`, `alias-mistral-large`, `alias-huge`: the benchmark's order of fully
+  correct models). Nothing has reached Hermes yet, so Hermes doesn't notice. The last model gets the full timeout.
+- Once streaming, a stream with no data for `BLABLADOR_STALL_S` (60 s) is cut. Hermes retries the call, and
+  the retry goes to the next model.
+- A model that timed out, stalled or streamed slower than `BLABLADOR_MIN_TPS` (5 tokens/s over a stream
+  longer than 10 s) is tried last by every task for `BLABLADOR_DEMOTE_S` (10 min).
+- While a task runs, `get_task_result` shows a `blablador` block: the model, `state` (`waiting for the first
+  token` with `waiting_s`, `streaming` with `last_token_s_ago`, or idle while Hermes runs a tool), `tok_per_s`
+  and recent switches. Finished tasks keep `model_switches`, and `model` reads `alias-code -> alias-mistral-large`
+  when the last call went elsewhere.
+
+There's no token cap any more (the old 250K cap counted the whole context Hermes re-sends on every call, so a
+task that read ~50K characters of pages hit it after 13 calls, and its HTTP 400 made Hermes quit with no answer).
+Note that `cancel_task` and the time limit stop only the `hermes chat` client; the agent loop in Hermes's
+gateway runs on until its next model call, which the guard refuses once the task is closed. The console's
+kill switch kills the gateway too.
 
 **Key setup.** Get a key at [token.blablador.fz-juelich.de](https://token.blablador.fz-juelich.de) (it starts
 with `blablador-`), put it in `.env` as `BLABLADOR_API_KEY=...`, and run `.\push-token.ps1`: it copies the
@@ -311,7 +333,12 @@ in use since 14 Dec 2026 is an old GitLab-style `glpat-` token; it works, but sh
 | `BLABLADOR_MODELS` | `alias-code,alias-fast,alias-large` | what the guard lets through |
 | `BLABLADOR_CONCURRENCY` | `2` | Blablador tasks at once |
 | `BLABLADOR_MAX_TURNS` | `15` | Hermes tool-calling turns per Blablador task (local: 20) |
-| `BLABLADOR_JOB_TOKENS` | `250000` | per-task token cap enforced by the guard |
+| `BLABLADOR_JOB_TOKENS` | `0` | optional per-task token cap (0 = none) |
+| `BLABLADOR_FALLBACKS` | `alias-code,alias-mistral-large,alias-huge` | models tried in order when one is silent, stalls or fails (always allowed) |
+| `BLABLADOR_FIRST_TOKEN_S` | `20` | seconds to wait for a model's first token before the next model takes the call |
+| `BLABLADOR_STALL_S` | `60` | seconds without data before a running stream is cut |
+| `BLABLADOR_MIN_TPS` | `5` | tokens/s under which a model counts as slow |
+| `BLABLADOR_DEMOTE_S` | `600` | how long a slow or silent model is tried last |
 | `BLABLADOR_KEY_FILE` | `/app/data/blablador_key` | written by push-token.ps1 |
 
 **Privacy and terms.** A Blablador task sends the brief, and the pages Hermes reads, to Forschungszentrum

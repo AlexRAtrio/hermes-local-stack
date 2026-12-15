@@ -188,6 +188,11 @@ def _view(job: Job, max_chars: int) -> dict:
     if job.status in ("queued", "running"):
         out["next_step"] = "Not finished yet. Call get_task_result with this task_id to keep waiting."
         out["progress"] = job.tools_used[-3:]
+        live = GUARD.stats(job.id) if GUARD is not None and job.backend == "blablador" else None
+        if live is not None:   # is the Blablador model answering right now, and how fast
+            out["blablador"] = live.live()
+    if job.model_switches:
+        out["model_switches"] = job.model_switches[-5:]
     if job.result:
         text = job.result
         if len(text) > max_chars:

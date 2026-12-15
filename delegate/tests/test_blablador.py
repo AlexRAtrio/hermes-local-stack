@@ -54,6 +54,7 @@ except urllib.error.HTTPError as e:
 class FakeBlablador(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     seen_auth: list = []
+    models_seen: list = []
     running = 0
     max_running = 0
     lock = threading.Lock()
@@ -94,11 +95,25 @@ class FakeBlablador(BaseHTTPRequestHandler):
         try:
             if "SLOWB" in prompt:
                 time.sleep(2)
+            FakeBlablador.models_seen.append(body["model"])
+            if "FAIL5" in prompt and body["model"] == "alias-code":
+                return self._json(502, {"error": "bad gateway"})
             assert body.get("stream_options", {}).get("include_usage") is True
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
+
+            def send(ev):
+                chunk = f"data: {json.dumps(ev)}\n\n".encode()
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+                self.wfile.flush()
+            if body["model"] == "alias-code" and ("SILENT" in prompt or "STALL" in prompt):
+                send({"choices": [{"delta": {"role": "assistant", "content": ""}}]})   # no token yet
+                if "STALL" in prompt:
+                    send({"choices": [{"delta": {"content": "Price: "}}]})
+                time.sleep(3)
+                return
             parts = ["Price: 42 EUR, non‑stop ", "【1】 https://example.org", "\nGaps: none"]
             events = [{"choices": [{"delta": {"content": p}}]} for p in parts]
             events.append({"choices": [], "usage": {"prompt_tokens": 1000, "completion_tokens": 50}})
@@ -118,6 +133,7 @@ def upstream():
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     FakeBlablador.seen_auth, FakeBlablador.running, FakeBlablador.max_running = [], 0, 0
+    FakeBlablador.models_seen = []
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown()
     srv.server_close()
@@ -308,3 +324,67 @@ def test_backend_rule_follows_the_default_backend():
     assert "no local fallback" in rule and "falls back to local" not in rule
     assert "runs on the laptop" in server.backend_rule("local")
     assert server.backend_rule("auto", has_guard=False) == ""
+
+
+def test_silent_model_is_swapped_before_hermes_sees_anything(runner, guard):
+    guard.first_token_s = 1
+    job = wait_for(runner.submit("find the price SILENT"))
+    assert job.status == "done", job.error
+    assert "Price: 42 EUR" in job.result
+    assert FakeBlablador.models_seen == ["alias-code", "alias-mistral-large"]
+    assert job.model_switches == ["alias-code -> alias-mistral-large: no first token in 1s"]
+    assert job.model == "alias-code -> alias-mistral-large"
+    assert "alias-code" in guard.demoted()
+    # the next task skips the demoted model straight away
+    FakeBlablador.models_seen = []
+    assert wait_for(runner.submit("find the price")).status == "done"
+    assert FakeBlablador.models_seen == ["alias-mistral-large"]
+
+
+def test_server_error_moves_to_the_next_model(runner, guard):
+    job = wait_for(runner.submit("find the price FAIL5"))
+    assert job.status == "done", job.error
+    assert FakeBlablador.models_seen == ["alias-code", "alias-mistral-large"]
+    assert job.model_switches == ["alias-code -> alias-mistral-large: HTTP 502"]
+
+
+def test_stalled_stream_is_cut_and_the_retry_goes_elsewhere(guard):
+    guard.stall_s = 1
+    guard.open_job("5ca1ed0000")
+    try:
+        url = f"http://127.0.0.1:{guard.port}/job/5ca1ed0000/v1/chat/completions"
+        body = {"model": "alias-code", "stream": True, "messages": [{"role": "user", "content": "STALL"}]}
+        req = urllib.request.Request(url, method="POST", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with pytest.raises(Exception):   # the cut stream ends without its last chunk
+            with urllib.request.urlopen(req, timeout=10) as r:
+                r.read()
+        stats = guard.stats("5ca1ed0000")
+        assert "alias-code" in guard.demoted() and "stalled" in stats.switches[-1]
+        body["messages"][0]["content"] = "retry"   # Hermes's retry of the same call
+        status, text = call(url, "POST", body)
+        assert status == 200 and "Gaps: none" in text and stats.model == "alias-mistral-large"
+    finally:
+        guard.close_job("5ca1ed0000")
+
+
+def test_live_status_while_waiting(guard):
+    guard.first_token_s = 2
+    guard.open_job("11fe000000")
+    try:
+        url = f"http://127.0.0.1:{guard.port}/job/11fe000000/v1/chat/completions"
+        body = {"model": "alias-code", "stream": True, "messages": [{"role": "user", "content": "SILENT"}]}
+        t = threading.Thread(target=call, args=(url, "POST", body))
+        t.start()
+        time.sleep(1)
+        live = guard.stats("11fe000000").live()
+        assert live["state"] == "waiting for the first token" and live["model"] == "alias-code"
+        t.join()
+        live = guard.stats("11fe000000").live()
+        assert live["model"] == "alias-mistral-large" and live["switches"] and live["state"].startswith("idle")
+    finally:
+        guard.close_job("11fe000000")
+
+
+def test_no_token_cap_by_default(guard):
+    assert guard.job_token_cap == 0

@@ -92,6 +92,7 @@ class Job:
     model: str = ""
     fallback: str = ""                 # why an auto task moved from Blablador to local, if it did
     backend_tokens: dict = field(default_factory=dict)   # Blablador tokens counted by the guard
+    model_switches: list[str] = field(default_factory=list)   # the guard's model switches and cut streams
     # Token accounting (see usage.py): what Hermes read and wrote, and what Claude received.
     hermes_tokens: dict = field(default_factory=dict)   # Hermes's own counts: input/output/total (all steps)
     research_chars: int = 0     # search results + page text Hermes read (each tool output capped at 5000 chars)
@@ -249,6 +250,9 @@ class JobRunner:
         finally:
             stats = self.guard.close_job(job.id)
             job.backend_tokens = stats.tokens()
+            job.model_switches = stats.switches
+            if stats.model and stats.model != job.model:
+                job.model = f"{job.model} -> {stats.model}"   # where the last model call went
         if job.status == "cancelled":
             return
         if job.result:
