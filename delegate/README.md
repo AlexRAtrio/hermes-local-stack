@@ -329,7 +329,7 @@ in use since 14 Dec 2026 is an old GitLab-style `glpat-` token; it works, but sh
 | setting | default | |
 |---|---|---|
 | `DELEGATE_DEFAULT_BACKEND` | `auto` | what `backend="auto"` means: `auto`, `blablador` or `local` |
-| `BLABLADOR_MODEL` | `alias-code` | the model Blablador tasks use (named in Claude's instructions) |
+| `BLABLADOR_MODEL` | `alias-code` | the model Blablador tasks use (named in Claude's instructions); `alias-code` serves `qwen4-35b` since 18 Dec 2026 |
 | `BLABLADOR_MODELS` | `alias-code,alias-fast,alias-large` | what the guard lets through |
 | `BLABLADOR_CONCURRENCY` | `2` | Blablador tasks at once |
 | `BLABLADOR_MAX_TURNS` | `15` | Hermes tool-calling turns per Blablador task (local: 20) |
@@ -371,7 +371,9 @@ the same day the local 9B took 205 s on a similar task.
 **Why `alias-code` is the default:** it was the fastest model that got every fact right on both tasks, cited
 official vendor pages, wrote honest `Gaps:` lines and produced clean text. `alias-mistral-large` is the
 best alternative (fewest tokens), and `alias-huge` the most careful but 3–5× slower. To try another model,
-add it to `BLABLADOR_MODELS` and set `BLABLADOR_MODEL`. Aliases change without notice, so re-check
+add it to `BLABLADOR_MODELS` and set `BLABLADOR_MODEL`. Since 18 Dec 2026 `alias-code` maps to `qwen4-35b` on
+Blablador's side (the benchmark above ran on the model it served before), so nothing in this repo changed but
+the numbers may. Aliases change without notice, so re-check
 `GET /v1/models` (Blablador's docs say not to hardcode experimental aliases).
 
 **Usage.** `usage.py` and the console's Savings tab split tasks by backend (tasks from before count as

@@ -55,7 +55,7 @@ Put `delegate\bin` on your PATH if you want `hermes` in any terminal to open Her
 Optional, faster research on [Blablador](https://helmholtz-blablador.fz-juelich.de) (FZ Jülich; free for
 research, not for commercial use): get a key at https://token.blablador.fz-juelich.de, add
 `BLABLADOR_API_KEY=...` to `delegate\.env` and run `.\push-token.ps1` again. Tasks then run on Blablador's
-`alias-code` through blablador-guard (127.0.0.1:11436 inside the container) and fall back to the local model;
+`alias-code` (`qwen4-35b` since 18 Dec 2026) through blablador-guard (127.0.0.1:11436 inside the container) and fall back to the local model;
 `backend="local"` keeps a task on the laptop. Details in the
 [delegate README](../delegate/README.md#blablador-backend).
 
