@@ -320,9 +320,7 @@ kill switch kills the gateway too.
 
 **Key setup.** Get a key at [token.blablador.fz-juelich.de](https://token.blablador.fz-juelich.de) (it starts
 with `blablador-`), put it in `.env` as `BLABLADOR_API_KEY=...`, and run `.\push-token.ps1`: it copies the
-key into the container's key file (and skips quietly if there is none) and restarts the container. The key
-in use since 14 Dec 2026 is an old GitLab-style `glpat-` token; it works, but should be replaced by a
-`blablador-` key from that page.
+key into the container's key file (and skips quietly if there is none) and restarts the container.
 
 **Settings** (docker-compose.yml, overridable from `.env`):
 

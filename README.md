@@ -3,6 +3,10 @@
 [![tests](https://github.com/AlexRAtrio/hermes-local-stack/actions/workflows/tests.yml/badge.svg)](https://github.com/AlexRAtrio/hermes-local-stack/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+> **This is the `blablador` branch**, an experimental variant: delegated tasks go to Helmholtz Blablador
+> first and fall back to the local model. For the local-only setup, use
+> [`main`](https://github.com/AlexRAtrio/hermes-local-stack/tree/main).
+
 Run an open-weights model on your own Windows PC and put it to work for Claude. Claude (claude.ai on the
 web, phone or desktop) hands web research and small scripting jobs to
 [Hermes Agent](https://github.com/NousResearch/hermes-agent), which runs on your machine in an isolated
