@@ -35,12 +35,12 @@
       and leaves 5 minutes later.</p>
     <div class="row">
       <button id="btn-load" class="primary">Load and keep loaded</button>
-      <button id="btn-unload" class="danger" title="Cancels every delegated task, kills every Hermes agent loop, command, browser and terminal session in hermes-box (with their Blablador and Ollama calls), stops the console chat, then unloads every model">Stop everything and unload</button>
+      <button id="btn-unload" class="danger" title="Cancels every delegated task, kills every Hermes agent loop, command, browser and terminal session in hermes-box (with their Ollama calls), stops the console chat, then unloads every model">Stop everything and unload</button>
       <span id="model-msg" class="muted"></span>
     </div>
     <p class="muted small"><b>Stop everything and unload</b> is the kill switch: it cancels queued and running delegated tasks,
       stops the console chat, kills every Hermes process in hermes-box (agent loops of tasks, chats, Webapp sessions and
-      cron runs, with their Blablador and Ollama calls, plus open <code>hermes</code> terminal sessions), starts Hermes's
+      cron runs, with their Ollama calls, plus open <code>hermes</code> terminal sessions), starts Hermes's
       gateway again empty, and unloads every model from Ollama with keep-warm off. Scheduled cron jobs stay scheduled.</p>
     <div id="stop-result" hidden></div>
   </div>
@@ -185,7 +185,7 @@
       <tr><th>Move files</th><td>In: <code>docker cp C:\path\file.txt hermes-box:/opt/data/workspace/</code><br>
         Out: <code>docker cp hermes-box:/opt/data/workspace/result.csv .\hermes-work\</code> (from the hermes-local-stack folder)</td></tr>
       <tr><th>Open this console</th><td><b>Hermes Console</b> on the desktop (green H = model loaded, gray = not) or in the Start menu.</td></tr>
-      <tr><th>Stop everything</th><td><b>Stop everything and unload</b> on the <b>Overview</b> tab: cancels all delegated tasks, kills every Hermes process in hermes-box (agent loops, Blablador and Ollama calls, commands, browsers, terminal sessions), unloads every model.</td></tr>
+      <tr><th>Stop everything</th><td><b>Stop everything and unload</b> on the <b>Overview</b> tab: cancels all delegated tasks, kills every Hermes process in hermes-box (agent loops, Ollama calls, commands, browsers, terminal sessions), unloads every model.</td></tr>
       <tr><th>Load / unload the model</th><td><b>Overview</b> tab, or
         <code>.\warm.ps1 on|off|status</code> in the delegate folder.</td></tr>
       <tr><th>From your Mac or phone</th><td>With Tailscale installed and signed in to the same account, open

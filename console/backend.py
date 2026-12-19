@@ -233,7 +233,7 @@ def cancel_delegate_tasks() -> list[str]:
 
 def kill_hermes_processes() -> int:
     """Kill every process of the hermes user in hermes-box: the gateway (where every agent loop runs: delegated
-    tasks, console chats, Webapp sessions, cron runs, and their Blablador and Ollama calls), `hermes chat`
+    tasks, console chats, Webapp sessions, cron runs, and their Ollama calls), `hermes chat`
     clients and terminal sessions, and the commands and browsers the agents started. The delegate server runs
     as root and stays up. Returns how many processes were killed."""
     killed = 0
@@ -289,7 +289,7 @@ def stop_everything(chat_runner=None) -> list[str]:
         step(chat_runner.stop, lambda s: "Stopped the console chat" if s else "No console chat was running")
     if status_container_running():
         step(kill_hermes_processes,
-             lambda n: f"Killed {n} Hermes process(es) in hermes-box (agent loops, Blablador and Ollama calls, "
+             lambda n: f"Killed {n} Hermes process(es) in hermes-box (agent loops, Ollama calls, "
                        "commands, browsers, terminal sessions)")
         step(start_gateway, lambda _: "Started Hermes's gateway again, idle")
     else:

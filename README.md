@@ -6,8 +6,7 @@
 Run an open-weights model on your own Windows PC and put it to work for Claude. Claude (claude.ai on the
 web, phone or desktop) hands web research and small scripting jobs to
 [Hermes Agent](https://github.com/NousResearch/hermes-agent), which runs on your machine in an isolated
-Docker container with a local model in [Ollama](https://ollama.com), or with
-[Blablador](https://helmholtz-blablador.fz-juelich.de)'s free research models (local fallback). Claude spends tokens on a short brief
+Docker container with a local model in [Ollama](https://ollama.com). Claude spends tokens on a short brief
 and the final answer instead of on every search and page read.
 
 Built and used daily on a laptop with an 8 GB RTX 4070 and 31 GB RAM. It is **Windows-first** (PowerShell
@@ -16,7 +15,7 @@ welcome.
 
 | folder | what it is |
 |---|---|
-| [`delegate/`](delegate) | **hermes-delegate**: the MCP server Claude connects to (`delegate_task`, `get_task_result`, `list_tasks`, `cancel_task`), Hermes in the isolated **hermes-box** container with an egress firewall, the Blablador backend (blablador-guard on 127.0.0.1:11436 inside the container holds the key, watches every stream and switches to the next model when one is silent or slow; `backend` auto/blablador/local), and a Windows helper (ollama-guard, keep-warm, keep-awake, and a desktop icon that shows whether the model is loaded). Token-savings report and a printable cheat sheet. |
+| [`delegate/`](delegate) | **hermes-delegate**: the MCP server Claude connects to (`delegate_task`, `get_task_result`, `list_tasks`, `cancel_task`), Hermes in the isolated **hermes-box** container with an egress firewall, and a Windows helper (ollama-guard, keep-warm, keep-awake, and a desktop icon that shows whether the model is loaded). Token-savings report and a printable cheat sheet. |
 | [`console/`](console) | **Hermes Console**: a local web app (127.0.0.1:8770) for status, loading and switching the model, token savings, logs, and the **Hermes** tab: the Hermes Webapp (browser Hermes Desktop) with live thinking and tool calls, every Hermes session, skills and routines; plus a classic chat with images for vision models. Reachable from your phone over Tailscale Serve, tailnet only. |
 | [`lab/`](lab) | A playground for trying models in Ollama: streaming chat, one-shot prompts, side-by-side comparisons, a benchmark (`bench.py`) and a blind A/B test. The model comparisons behind the default choice are in its README. |
 | [`skills/hermes-delegate/`](skills/hermes-delegate) | A Claude skill that teaches Claude when to delegate to Hermes, how to brief it, and how to use its answer. |
@@ -52,16 +51,14 @@ it does that on its own when it fits.
 Hermes reads untrusted web pages and runs code, so it lives in a container that can reach the internet but
 not your files (except one shared downloads folder), your home network, your Tailscale devices or other
 ports on your PC. It reaches Ollama only through ollama-guard, which allows chat and model info, not pulling
-or deleting models. Blablador tasks go through blablador-guard inside the container, the only holder of the
-Blablador key (Hermes can't read it); a Blablador task sends its brief and pages to FZ Jülich, so private
-work uses `backend="local"`. The MCP endpoint is public through Tailscale Funnel and protected by a 48-byte bearer
+or deleting models. The MCP endpoint is public through Tailscale Funnel and protected by a 48-byte bearer
 token; the console is never put on Funnel. Read [SECURITY.md](SECURITY.md) before you expose anything.
 
 ## Tests
 
 ```powershell
 cd lab;      python -m pytest -q tests    # 10 tests
-cd delegate; python -m pytest -q tests    # 29 tests (fake Hermes and fake Blablador, no model, no network)
+cd delegate; python -m pytest -q tests    # 9 tests (fake Hermes, no model)
 cd console;  python -m pytest -q tests    # 13 tests
 ```
 
@@ -73,13 +70,12 @@ This repo merges four repos that started as one person's setup in December 2026 
 hermes-delegate, hermes-console and an index repo), with their history kept. Dates, model names and
 measurements in the READMEs are from that laptop.
 
+Everything on `main` runs on your own machine. An experimental variant on the
+[`blablador`](https://github.com/AlexRAtrio/hermes-local-stack/tree/blablador) branch can send delegated
+tasks to a hosted research model service first and fall back to the local model; it is not maintained
+alongside `main`.
+
 ## License
 
 [MIT](LICENSE). Hermes Agent, Ollama and the models have their own licenses.
-
-Blablador backend: [Helmholtz Blablador](https://helmholtz-blablador.fz-juelich.de), the large language model
-service of the Jülich Supercomputing Centre (JSC) at Forschungszentrum Jülich, free for academic use; not
-affiliated. Its models keep their own licences, Blablador's terms apply (no commercial use without FZJ's
-permission), and you need your own key. Credits, links and how to acknowledge it:
-[delegate README](delegate/README.md#blablador-backend).
 Contributions welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).

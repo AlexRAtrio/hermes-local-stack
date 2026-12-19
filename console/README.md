@@ -55,7 +55,7 @@ GPU. In order, each step running even if an earlier one failed:
 2. stops the console chat, if one is answering;
 3. kills every process of the `hermes` user in hermes-box (`pkill -KILL -u hermes`, repeated until none is
    left). That is the gateway, where every agent loop runs (delegated tasks, console and Webapp chats, cron
-   runs) together with their in-flight Blablador and Ollama calls, plus `hermes chat` clients, open `hermes`
+   runs) together with their in-flight Ollama calls, plus `hermes chat` clients, open `hermes`
    terminal sessions, and the commands and headless browsers the agents started. The delegate server runs as
    root and stays up, so the Claude connector keeps working;
 4. starts the gateway again, idle (`hermes gateway ensure`), so the Hermes tab and new tasks work;

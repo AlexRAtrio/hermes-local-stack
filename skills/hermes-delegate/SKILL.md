@@ -5,11 +5,9 @@ description: Hand web research and small self-contained scripting jobs to Hermes
 
 # Delegating to Hermes
 
-Hermes is a research agent running on the user's own PC: Hermes Agent with web search, a headless browser
-and a Linux sandbox with Python, Node, ffmpeg and git. Its model is, by default, one of Blablador's
-open-weights models (a free research service at Forschungszentrum Jülich; `alias-code` unless the server
-instructions name another), with the PC's own local model as fallback. It is slower than you and less capable, but it costs
-the user nothing. The user set it up so that legwork runs there instead of
+Hermes is a research agent running on the user's own PC: Hermes Agent with a local open-weights model,
+web search, a headless browser and a Linux sandbox with Python, Node, ffmpeg and git. It is slower than you
+and less capable, but it costs the user nothing. The user set it up so that legwork runs there instead of
 using their Claude budget. You reach it through four tools: `delegate_task`, `get_task_result`,
 `list_tasks` and `cancel_task`.
 
@@ -39,20 +37,8 @@ Don't delegate:
 - Work where the user is waiting on a quick back-and-forth: a task takes 1 to 5 minutes.
 - When the user says not to.
 
-If several independent questions are needed, send them as separate tasks: they queue (Blablador runs a
-couple at once, the local model one at a time), and each brief stays focused.
-
-## Choosing the backend
-
-`delegate_task` takes `backend`: `"auto"` (default: Blablador, falling back to the local model), `"blablador"`
-or `"local"`.
-
-- Use **`backend="local"`** when the user says the task must stay on their laptop or PC, or when the brief
-  contains anything private or confidential. A Blablador task sends the brief and the pages Hermes reads to
-  Forschungszentrum Jülich in Germany.
-- Blablador is for research and teaching, **not commercial use**: use `local` for commercial work.
-- Otherwise leave it on `auto`. The result shows `backend` and `model`, and `fallback` with the reason when
-  an auto task had to move to the local model (slower: give it a few minutes).
+If several independent questions are needed, send them as separate tasks: they queue and run one after
+another, and each brief stays focused.
 
 ## Writing the brief
 

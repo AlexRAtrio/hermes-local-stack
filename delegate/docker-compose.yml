@@ -24,23 +24,6 @@ services:
       HERMES_ONESHOT_APPROVALS: approve
       # Shown to Hermes (in SOUL.md) so it can tell you where on Windows the files it saved are.
       HERMES_DOWNLOADS_WINDOWS: ${HERMES_DOWNLOADS_DIR:-hermes-work/downloads in the hermes-local-stack folder}
-      # Blablador backend (blablador_guard.py, on 127.0.0.1:11436 inside the container). The key is not passed
-      # here: push-token.ps1 copies BLABLADOR_API_KEY from .env into this root-only file.
-      BLABLADOR_KEY_FILE: /app/data/blablador_key
-      DELEGATE_DEFAULT_BACKEND: ${DELEGATE_DEFAULT_BACKEND:-auto}     # auto (Blablador, local fallback) | blablador | local
-      BLABLADOR_MODEL: ${BLABLADOR_MODEL:-alias-code}
-      BLABLADOR_MODELS: ${BLABLADOR_MODELS:-alias-code,alias-fast,alias-large}   # what the guard lets through (plus the fallbacks)
-      # Stream watch: a model with no first token in BLABLADOR_FIRST_TOKEN_S (or a 5xx) hands the call to the
-      # next fallback; a stream silent for BLABLADOR_STALL_S is cut (Hermes retries elsewhere); a model that
-      # times out, stalls or streams under BLABLADOR_MIN_TPS tokens/s is skipped for BLABLADOR_DEMOTE_S.
-      BLABLADOR_FALLBACKS: ${BLABLADOR_FALLBACKS:-alias-code,alias-mistral-large,alias-huge}   # benchmark order
-      BLABLADOR_FIRST_TOKEN_S: ${BLABLADOR_FIRST_TOKEN_S:-20}
-      BLABLADOR_STALL_S: ${BLABLADOR_STALL_S:-60}
-      BLABLADOR_MIN_TPS: ${BLABLADOR_MIN_TPS:-5}
-      BLABLADOR_DEMOTE_S: ${BLABLADOR_DEMOTE_S:-600}
-      BLABLADOR_CONCURRENCY: ${BLABLADOR_CONCURRENCY:-2}
-      BLABLADOR_MAX_TURNS: ${BLABLADOR_MAX_TURNS:-15}
-      BLABLADOR_JOB_TOKENS: ${BLABLADOR_JOB_TOKENS:-0}                # optional per-task cap; 0 = none
     # The Hermes Webapp (browser Hermes Desktop): box/webapp-start.sh keeps the gateway that serves it up,
     # then runs the normal box/entrypoint.sh. Remove this line and the 9120 port/volume lines to go back.
     entrypoint: ["/bin/sh", "/app/box/webapp-start.sh"]

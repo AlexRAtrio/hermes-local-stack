@@ -17,8 +17,6 @@ For each finished task:
   Saved         direct - Claude used.
 Not counted: the ~1K tokens of connector tool descriptions Claude loads per conversation, and Claude's own
 conversation, which it would also re-read at each extra step (so the estimate leans low).
-Totals are also split by backend (local = the laptop's model, blablador = Blablador; tasks from before the
-Blablador backend count as local), with the Blablador tokens the guard counted.
 Tasks whose Hermes session is gone fall back to the page text recorded in the task (cut at 5000 chars
 per page), counted once.
 """
@@ -118,27 +116,14 @@ def estimate_all(jobs: list[dict]) -> dict[str, dict]:
             db.close()
 
 
-def summary(jobs: list[dict], estimates: dict[str, dict], split: bool = True) -> dict:
+def summary(jobs: list[dict], estimates: dict[str, dict]) -> dict:
     done = counted(jobs)
     used = sum(estimates[j["id"]]["used"] for j in done)
     low = sum(estimates[j["id"]]["low"] for j in done)
     high = sum(estimates[j["id"]]["high"] for j in done)
     return {"tasks": len(jobs), "counted": len(done), "claude_used": used, "direct_low": low, "direct_high": high,
             "saved_low": max(low - used, 0), "saved_high": max(high - used, 0),
-            "replayed": sum(estimates[j["id"]]["replayed"] for j in done), "cached_weight": CACHED,
-            **({"by_backend": by_backend(jobs, estimates)} if split else {})}
-
-
-def by_backend(jobs: list[dict], estimates: dict[str, dict]) -> dict:
-    out = {}
-    for b in sorted({j.get("backend", "local") for j in jobs}):
-        mine = [j for j in jobs if j.get("backend", "local") == b]
-        s = summary(mine, estimates, split=False)
-        out[b] = {k: s[k] for k in ("tasks", "counted", "claude_used", "saved_low", "saved_high")}
-        out[b]["fallbacks"] = sum(1 for j in mine if j.get("fallback"))
-        if b == "blablador":
-            out[b]["blablador_tokens"] = sum((j.get("backend_tokens") or {}).get("total", 0) for j in mine)
-    return out
+            "replayed": sum(estimates[j["id"]]["replayed"] for j in done), "cached_weight": CACHED}
 
 
 def as_json(jobs: list[dict], recent: int = 30) -> str:
@@ -151,7 +136,6 @@ def as_json(jobs: list[dict], recent: int = 30) -> str:
         rows.append({"id": j["id"], "created": j["created"], "status": j.get("status"), "task": j["task"][:300],
                      "elapsed_s": round(end - (j.get("started") or j["created"]), 1),
                      "tools": len(j.get("tools_used", [])), "error": (j.get("error") or "")[:300],
-                     "backend": j.get("backend", "local"), "model": j.get("model", ""), "fallback": j.get("fallback", ""),
                      "claude_used": e["used"] if e else None,
                      "direct_low": e["low"] if e else None, "direct_high": e["high"] if e else None})
     return json.dumps({"summary": summary(jobs, est), "recent": rows})
@@ -171,12 +155,11 @@ def main() -> None:
         print("(no finished tasks with token data yet; tasks before this feature aren't counted)")
         return
     est = estimate_all(jobs)
-    print(f"{'task':<11}{'date':<12}{'backend':<10}{'tools':>6}{'Claude used':>13}{'direct, est.':>18}  task")
+    print(f"{'task':<11}{'date':<12}{'tools':>6}{'Claude used':>13}{'direct, est.':>18}  task")
     for j in done:
         e = est[j["id"]]
         rng = f"{e['low']:,}-{e['high']:,}" if e["replayed"] else f"~{e['low']:,}"
-        print(f"{j['id']:<11}{datetime.fromtimestamp(j['created']):%Y-%m-%d}  {j.get('backend', 'local'):<10}"
-              f"{len(j.get('tools_used', [])):>5}"
+        print(f"{j['id']:<11}{datetime.fromtimestamp(j['created']):%Y-%m-%d}  {len(j.get('tools_used', [])):>5}"
               f"{e['used']:>13,}{rng:>18}  {j['task'][:50]!r}")
 
     s = summary(jobs, est)
@@ -185,10 +168,6 @@ def main() -> None:
     print(f"Claude actually used:          {s['claude_used']:>9,} tokens")
     print(f"Doing it directly, estimated:  {s['direct_low']:>9,} to {s['direct_high']:,} tokens")
     print(f"Saved, estimated:              {s['saved_low']:>9,} to {s['saved_high']:,} tokens")
-    for b, v in s["by_backend"].items():
-        extra = f", {v['blablador_tokens']:,} Blablador tokens" if "blablador_tokens" in v else ""
-        fb = f", {v['fallbacks']} fell back from Blablador" if v["fallbacks"] else ""
-        print(f"  {b:<10} {v['counted']} counted of {v['tasks']}, saved {v['saved_low']:,} to {v['saved_high']:,}{extra}{fb}")
     if s["replayed"] < s["counted"]:
         print(f"({s['counted'] - s['replayed']} tasks without a Hermes session counted roughly, from recorded page text)")
 

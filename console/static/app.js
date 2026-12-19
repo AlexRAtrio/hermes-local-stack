@@ -131,7 +131,7 @@ function taskTable(rows, full) {
   return `<table class="data"><tr>${head}</tr>${rows.map((r) => `<tr>
     <td class="nowrap">${when(r.created)}</td>
     <td title="${esc(r.task)}">${esc(r.task.slice(0, full ? 110 : 90))}${r.error ? `<div class="err">${esc(r.error)}</div>` : ""}</td>
-    <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span>${r.backend ? `<div class="muted" title="${esc(r.model || "")}${r.fallback ? " (fell back: " + esc(r.fallback) + ")" : ""}">${esc(r.backend)}${r.fallback ? " ↩" : ""}</div>` : ""}</td>
+    <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td>
     <td class="num">${Math.round(r.elapsed_s)} s</td>
     ${full ? `<td class="num">${r.tools}</td><td class="num">${num(r.claude_used)}</td><td class="num">${r.direct_low == null ? "–" : r.direct_low === r.direct_high
       ? "~" + num(r.direct_low) : `${num(r.direct_low)} – ${num(r.direct_high)}`}</td>` : ""}
@@ -153,8 +153,7 @@ async function loadSavings() {
           : "no Claude usage found for this period", "ok"),
       card("Claude actually used", num(s.claude_used), `tokens, ${s.counted} task${s.counted === 1 ? "" : "s"} counted`),
       card("Claude doing it directly", `${num(s.direct_low)} – ${num(s.direct_high)}`, "tokens, estimated"),
-      card("Tasks", num(s.tasks), [s.tasks - s.counted ? `${s.tasks - s.counted} failed, unfinished or untracked` : "all counted",
-        Object.entries(s.by_backend || {}).map(([b, v]) => `${esc(b)} ${num(v.tasks)}`).join(", ")].filter(Boolean).join("; ")),
+      card("Tasks", num(s.tasks), s.tasks - s.counted ? `${s.tasks - s.counted} failed, unfinished or untracked` : "all counted"),
     ].join("");
     $("#savings-table").innerHTML = taskTable(u.recent, true);
     $("#claude-ai-status").innerHTML = ai.imported

@@ -30,7 +30,7 @@ print(json.dumps({"type": "result", "session_id": "s1", "exit_code": 0, "text": 
 def runner(tmp_path, monkeypatch):
     fake = tmp_path / "fake_hermes.py"
     fake.write_text(FAKE_HERMES, encoding="utf-8")
-    r = JobRunner(tmp_path, "unused", "unused", command=lambda prompt, extra: [sys.executable, str(fake), str(prompt)])
+    r = JobRunner(tmp_path, "unused", "unused", command=lambda prompt: [sys.executable, str(fake), str(prompt)])
     monkeypatch.setattr(r, "_ollama_up", lambda: True)
     return r
 
