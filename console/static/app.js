@@ -299,7 +299,7 @@ function workingHtml(m) {
   const secs = Math.round((Date.now() - (m.started || Date.now())) / 1000);
   const note = !m.parts.length && secs >= 10
     ? "<div class='muted small'>Reading its ~7K tokens of instructions before it can think. That happens once "
-      + "after the model loads (about 25 s on this laptop); later chats reuse them and start in a few seconds.</div>"
+      + "after the model loads (about 25 s for a 9B model on an 8 GB GPU); later chats reuse them and start in a few seconds.</div>"
     : "";
   return `<div class='thinking'>Hermes is working… ${secs} s</div>${note}`;
 }
@@ -443,9 +443,9 @@ async function send(text, image) {
 
 $("#messages").dataset.empty = $("#messages").innerHTML;
 $("#btn-new-chat").onclick = newChat;
-if (!["127.0.0.1", "localhost"].includes(location.hostname)) {   // another device: the window would open on the laptop
+if (!["127.0.0.1", "localhost"].includes(location.hostname)) {   // another device: the window would open on the PC
   $("#btn-terminal").hidden = true;
-  $("#btn-terminal").nextElementSibling.textContent = "Open in terminal works on the laptop itself.";
+  $("#btn-terminal").nextElementSibling.textContent = "Open in terminal works on the PC itself.";
 }
 $("#btn-terminal").onclick = async () => {
   try { toast((await api("/api/terminal", { chat_id: chatId })).message); } catch (e) { toast(e.message, true); }

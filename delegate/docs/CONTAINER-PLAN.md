@@ -16,7 +16,7 @@ Ollama + GPU (unchanged)          <-- proxy --    Hermes Agent (official nousres
 ollama-guard: tiny proxy on :11435                  user "hermes": terminal, files, code, headless Chromium
   allows chat/generate/show/ps only,                 only sees /opt/data (a Docker volume, not a Windows folder)
   blocks delete/pull/create/push                   delegate server (user "delegate", owns the token)
-laptop helper (Task Scheduler):                      published on 127.0.0.1:8765 only
+Windows helper (Task Scheduler):                      published on 127.0.0.1:8765 only
   keep-awake + keep-warm (as today)                firewall inside: internet yes; home network, Tailscale
 desktop icon (unchanged)                              devices and other host ports no
 Tailscale Funnel -> 127.0.0.1:8765 (unchanged)
@@ -29,8 +29,8 @@ For interactive use you run a "Hermes (sandbox)" shortcut instead of `hermes` in
 
 1. **Install Docker Desktop** (you: needs admin, then a reboot)
    `winget install -e --id Docker.DockerDesktop`, WSL2 backend, "Start when you sign in" on.
-   Cap the Linux VM's memory in `%USERPROFILE%\.wslconfig` (`memory=4GB`): the laptop has 31 GB
-   and Qwen takes ~22 GB while loaded, so an uncapped VM would push Windows into swapping.
+   Cap the Linux VM's memory in `%USERPROFILE%\.wslconfig` (`memory=4GB`): on a 31 GB PC
+   with a ~22 GB model loaded, an uncapped VM would push Windows into swapping.
 2. **ollama-guard** (Windows, Python, ~60 lines): listens on the Docker-facing address, forwards only
    `/v1/*`, `/api/chat`, `/api/generate`, `/api/show`, `/api/ps`, `/api/tags`, `/api/version` to Ollama.
    Without it, code running in the container could delete or replace your models through Ollama's API.

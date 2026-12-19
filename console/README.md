@@ -7,7 +7,7 @@ directly**, without Claude in between. Part of [hermes-local-stack](../README.md
 |---|---|
 | **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load the model, or **Stop everything and unload** (kill switch, below). Last delegated tasks. |
 | **Hermes** | The Hermes Webapp (the browser version of Hermes Desktop that hermes-box's gateway serves), inside the console. Chat with live thinking and tool calls, every Hermes session (console chats and Claude's delegated tasks included, resumable), skills, routines (cron), Hermes's config and logs. Sign in with `HERMES_WEBAPP_USERNAME` / `HERMES_WEBAPP_PASSWORD` from `delegate/.env`. See [The Hermes tab](#the-hermes-tab). |
-| **Chat (classic)** | Hidden from the tab bar; open it at `#chat` (its button appears then). Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **📎 Image**: attach, paste or drop an image to ask about it (needs a vision model such as `qwen4u-vision`). Hermes can then search the web or use the terminal about it. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
+| **Chat (classic)** | Hidden from the tab bar; open it at `#chat` (its button appears then). Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **📎 Image**: attach, paste or drop an image to ask about it (needs a vision model: any Ollama model with image input). Hermes can then search the web or use the terminal about it. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
 | **Model** | The Ollama models already downloaded, and a one-click switch of the model behind Hermes (see below). |
 | **Savings** | Claude tokens saved by delegating, with the per-task table (from `usage.py --json` in hermes-delegate, which replays each task's steps from Hermes's session), and that saving as a share of your Claude usage over the same period. Claude Code is read from its local logs in `~/.claude/projects`. claude.ai is estimated from a data export you import on that tab (claude.ai → Settings → Privacy → Export data). The export has no token counts, so they're estimated from message lengths. Only daily totals are kept, in `data/claude_ai_usage.json`. |
 | **Guide** | What you can do, what you can change and where, how the parts fit together. |
@@ -69,7 +69,7 @@ unchanged.
 ## From another computer or your phone
 
 Through **Tailscale Serve**, which is private to your Tailscale account (unlike Funnel, which Claude's connector
-uses and which is public): `https://<your-pc>.<your-tailnet>.ts.net:8443`. Set up on the laptop once:
+uses and which is public): `https://<your-pc>.<your-tailnet>.ts.net:8443`. Set up on the PC once:
 
 ```powershell
 tailscale serve --bg --https=8443 http://127.0.0.1:8770    # tailnet only; survives reboots
@@ -79,10 +79,10 @@ tailscale serve --https=8443 off                           # turn remote access 
 
 The console starts at logon (Startup folder entry made by `make-shortcut.ps1`), so it's there even if nobody
 clicks the icon. Requests that arrive through Tailscale are accepted only when Tailscale says they come from the
-laptop owner's account (its `Tailscale-User-Login` header, which it strips from client requests), and never when
-they're Funnel (public) traffic. **Open in terminal** only works on the laptop itself.
+PC owner's account (its `Tailscale-User-Login` header, which it strips from client requests), and never when
+they're Funnel (public) traffic. **Open in terminal** only works on the PC itself.
 
-On another device: install Tailscale, sign in with the **same account** as the laptop, open the address above.
+On another device: install Tailscale, sign in with the **same account** as the PC, open the address above.
 
 - **Mac:** install Tailscale from the Mac App Store (or tailscale.com/download), open it from the menu bar,
   Log in, allow the VPN configuration when macOS asks. Then open the address in any browser. Optional: Safari →
@@ -90,13 +90,13 @@ On another device: install Tailscale, sign in with the **same account** as the l
 - **Android:** install Tailscale from Google Play, Sign in, accept the VPN request, and leave it connected. Open
   the address in Chrome, then ⋮ → Add to Home screen (or Install app) for a Hermes icon.
 
-The laptop must be on, signed in and not asleep (keep-awake holds it awake while plugged in). If the page doesn't
-load: is Tailscale connected on both devices, with the same account (`tailscale status` on the laptop lists them)?
+The PC must be on, signed in and not asleep (keep-awake holds it awake while plugged in). If the page doesn't
+load: is Tailscale connected on both devices, with the same account (`tailscale status` on the PC lists them)?
 
 ## The Hermes tab
 
 hermes-box's gateway serves the Hermes Webapp on `127.0.0.1:9120` (set up in [delegate/README.md](../delegate/README.md), "The Hermes Webapp").
-The console shows it under `/hermes/` on its own address ([webapp_proxy.py](webapp_proxy.py)), so the laptop and
+The console shows it under `/hermes/` on its own address ([webapp_proxy.py](webapp_proxy.py)), so the PC and
 the phone use the same console address and nothing else is exposed:
 
 - **Why a proxy, not a plain frame:** the Webapp refuses to be framed by any page (`frame-ancestors 'none'`,
@@ -104,7 +104,7 @@ the phone use the same console address and nothing else is exposed:
   (Hermes then builds its links, cookies and redirects under `/hermes`) and only changes that rule to
   `frame-ancestors 'self'`. WebSockets (the chat) are tunnelled after the upgrade; their `Origin` must be one of
   the console's own addresses.
-- **Security:** `/hermes` passes the console's usual guards first (localhost `Host`, or the laptop owner's
+- **Security:** `/hermes` passes the console's usual guards first (localhost `Host`, or the PC owner's
   Tailscale login, never Funnel), then the Webapp's own sign-in. Tailscale identity headers aren't forwarded.
 - **Duplicate cookies:** cookies ignore ports, so a browser that once opened the Webapp directly
   (`127.0.0.1:9120`, or a separate Serve address for it) also sends same-named cookies with `Path=/`. Hermes keeps the
@@ -148,5 +148,5 @@ container as the `hermes` user. Two details:
 - It runs as you on Windows and drives Docker, so treat it like a terminal: anyone with access to your
   Windows session can use it. Chat runs Hermes in the container as the unprivileged `hermes` user, with the
   same isolation as delegated tasks (no Windows files except the shared downloads folder
-  `hermes-work\downloads` in the repo folder, firewall to the home network and laptop).
+  `hermes-work\downloads` in the repo folder, firewall to the home network and the PC).
 - Chats are saved in `data/chats/` (gitignored). Hermes keeps its own session history in the container.

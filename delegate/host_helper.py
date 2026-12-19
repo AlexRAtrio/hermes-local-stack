@@ -38,7 +38,7 @@ def load_env(path: Path) -> None:
 
 def keep_awake_while_plugged_in() -> None:
     """Stop Windows from sleeping while on AC power. No system setting is changed:
-    the request ends when this process stops or the laptop goes on battery."""
+    the request ends when this process stops or the PC goes on battery."""
     if sys.platform != "win32":
         return
     ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001

@@ -88,7 +88,7 @@ python ask.py --stats "hello"        # timing goes to stderr, answer to stdout
 ```powershell
 python compare.py "write a python function that merges overlapping intervals"
 Get-Content .\prompt.txt | python compare.py -s coder
-python compare.py --models qwen9 qwen4u "..."     # aliases from config.yaml
+python compare.py --models qwen9 qwen4b "..."     # aliases from config.yaml
 ```
 
 Models run one after another (they don't fit in memory together) and each one is
@@ -134,45 +134,8 @@ python bench.py ollama
 python bench.py --report
 ```
 
-Results for qwen3.6 35B-A3B on this laptop, 3 Dec 2026 (TTFT in seconds / generation in tokens/s):
-
-| scenario | Ollama | llama.cpp, Ollama-like flags | llama.cpp `-ub 2048` |
-|---|---|---|---|
-| short | 3.3 / 41 | 2.7 / 44 | 3.5 / 36 |
-| cold 7.6K prompt | 28.4 / 43 | 39.2 / 42 * | **23.1** / 44 |
-| new chat, same instructions | 4.2 / 32 | 3.8 / 38 | 2.4 / 36 |
-| follow-up | 2.5 / 31 | 2.7 / 43 | 2.7 / 40 |
-
-\* first long request after loading, while the weights were still being read from disk.
-
-Both servers run the same llama.cpp engine, so they're within noise of each other, with one
-exception. A bigger batch (`-ub 2048`; Ollama uses 512) reads long prompts about 20% faster.
-Both servers reuse the cached instructions when a new chat starts, so a new chat costs seconds,
-not a full re-read.
-
-Models compared on Ollama, 4–12 Dec 2026, all at 64K context (TTFT in seconds; generation in tokens/s, at a
-short prompt / at 7.6K). Qwen3.5 9B and Qwen 4 Uncensored are kept; the others (Qwen 3.6 included) were removed afterwards. `-Model` also takes a
-`.gguf` path, for a model that isn't in Ollama.
-
-| model | file | CPU/GPU | short | cold 7.6K | new chat | follow-up | generation | AA index v5 |
-|---|---|---|---|---|---|---|---|---|
-| Qwen 4 35B-A3B (Unsloth 2-bit) | UD-IQ2_XXS, 23 GB | 82/18 | 2.7 | **12.8** | 3.2 | 3.0 | 24–32 / 22 | 25 (full precision) |
-| Qwen 4 35B-A3B Uncensored (AtomicChat, `qwen4u-agent`, kept; `qwen4u-vision` = same + image input) | AD-IQ2_XXS, 23 GB | 79/21 | 2.6 | 13.3 | 3.1 | 2.6 | 19–22 / 26 | 25 (base, full precision) |
-| **Qwen3.5 9B** (`qwen3.5-9b-agent`, kept; Hermes's model) | Q4_K_M, 5.2 GB (8.5 GB loaded) | 27/73 | 2.4 | **7.2** | 2.7 | 2.5 | 23 / 20 | not listed |
-| Qwen3.5 4B (removed) | Q4_K_M, 2.6 GB (5 GB loaded) | 0/100 | 2.9 | 7.9 | 3.7 | 4.9 | **53 / 40** | not listed |
-| DR Tulu 2 4B (Ai2 research agent) | Q6_K, 3.7 GB (6 GB loaded) | 0/100 | 2.2 | 4.6 | 2.5 | 2.3 | **53 / 51** | not listed |
-| Qwen 3.6 35B-A3B (removed) | Q4_K_M, 22 GB | 82/18 | 2.5 | 29.2 | 4.2 | 2.5 | **44–50 / 38–46** | not yet scored |
-| Hermes 4 14B | Q4_K_M, 9 GB (max 40K) | 62/38 | 2.6 | 14.6 | 3.4 | 3.9 | 6.5 / 4 | not listed |
-| Devstral Small 2 (24B) | 15 GB | 79/21 | 3.0 | 24.8 | 3.4 | 3.8 | 4 / 3 | not yet scored |
-
-Qwen 3.6 needs 22 GB of RAM: with a browser open the laptop swapped and became nearly unusable during Hermes
-tasks, so Hermes now uses Qwen3.5 9B (a 5-part research task took 3 min, PC responsive). Qwen3.5 4B fits fully on the GPU and writes about twice as fast, but
-isn't faster to answer: its 7.6K-token reads took 6–9 s and its TTFTs were a bit higher than 9B's (it thinks longer before answering).
-In Hermes it finished the same research task in 2.5 min (8 tool calls), with two factual slips the 9B didn't make. DR Tulu 2 is the
-fastest, but in Hermes it broke on context compaction (a malformed tool call, then a hang); see the
-[delegate README](../delegate/README.md). Hermes 4 14B and Devstral Small 2 spill to the CPU and write 7–12× slower. Qwen 4 on llama.cpp directly (the two Unsloth
-files, automatic GPU fit) measured about the same: 31 tok/s, 13.5 s cold. Don't pass `-ot
-per_layer_token_embd=CPU` here: it disables the automatic fit and halved the speed (14 tok/s).
+Benchmark results and the model comparison behind the default choice are in
+[docs/model-notes.md](../docs/model-notes.md).
 
 ### tests
 

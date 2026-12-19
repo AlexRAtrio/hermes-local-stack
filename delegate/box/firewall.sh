@@ -2,7 +2,7 @@
 # Egress firewall for hermes-box, applied as root at container start.
 # Allowed out: the internet, Docker's DNS resolver, and ollama-guard on the Windows host.
 # Blocked: everything else on the host (Docker Desktop forwards host.docker.internal to every
-# service on the laptop's 127.0.0.1), your home network, Tailscale devices, link-local/metadata.
+# service on the PC's 127.0.0.1), your home network, Tailscale devices, link-local/metadata.
 # Hermes runs as uid 10000 without NET_ADMIN, so it can't change these rules.
 set -eu
 GUARD_PORT="${GUARD_PORT:-11435}"

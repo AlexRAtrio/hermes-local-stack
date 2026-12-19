@@ -1,6 +1,6 @@
 """ollama-guard: the only door from the hermes-box container to Ollama.
 
-Docker Desktop lets containers reach services listening on this laptop's 127.0.0.1 through
+Docker Desktop lets containers reach services listening on your PC's 127.0.0.1 through
 host.docker.internal. The container's firewall blocks all of them except this proxy's port, and
 this proxy forwards only what Hermes needs to use a model (chat, generate, model info). Pulling,
 creating, copying, pushing or deleting models is refused, so code running in the container can't

@@ -73,13 +73,13 @@
       <div id="messages">
         <div class="empty">
           <h2>Talk to Hermes directly</h2>
-          <p>No Claude in between: this uses only your laptop's model. Hermes has the same tools as in
+          <p>No Claude in between: this uses only your PC's model. Hermes has the same tools as in
             Claude's delegated tasks (web search, pages, a browser, and a Linux sandbox where it can run code),
             and none of your files or accounts.</p>
           <p class="muted">Each message runs a new Hermes turn that resumes the conversation, so replies take
             at least ~20 s, more with tools. Shift+Enter for a new line.</p>
           <p class="muted">📎 Attach, paste or drop an image to ask about it. That needs a vision model
-            (qwen4u-vision) loaded in the Model tab.</p>
+            (any Ollama model with image input) loaded in the Model tab.</p>
         </div>
       </div>
       <div id="attach-preview" hidden></div>
@@ -109,11 +109,11 @@
     <div id="switch-log"></div>
   </div>
   <div class="card">
-    <h2>Fitting this laptop</h2>
-    <p class="muted">RTX 4070 Laptop with 8 GB VRAM, 31 GB RAM, of which Docker's VM is capped at 5 GB.
-      A model larger than ~8 GB runs mostly on the CPU from system RAM: slower, but it works. Models above
-      ~24 GB won't fit alongside Windows. Smaller models answer faster and fit more on the GPU, but are
-      worse at multi-step tool use, which is all Hermes does.</p>
+    <h2>Fitting your hardware</h2>
+    <p class="muted">A model that fits in your GPU's VRAM (with its 64K context) answers fastest. A larger one
+      runs partly on the CPU from system RAM: slower, but it works, as long as Windows, your browser and Docker
+      still have room. Smaller models fit more on the GPU, but are worse at multi-step tool use, which is all
+      Hermes does. The Overview tab shows the current CPU/GPU split.</p>
   </div>
 </section>
 
@@ -140,7 +140,7 @@
         leans low. Chats on this page bypass Claude entirely and aren't counted.</p>
       <p><b>Share of your Claude usage</b> compares the tokens saved with what you used in the same period,
         counted the same way (cache re-reads at a tenth). <b>Claude Code</b> is measured from its local session
-        logs on this laptop. <b>claude.ai</b> comes from a data export you import below. The export has the text
+        logs on your PC. <b>claude.ai</b> comes from a data export you import below. The export has the text
         of every message but no token counts, so they're estimated as above: each new message, file, thought
         and tool result read once, the conversation so far re-read at every model call, plus an assumed ~10K
         tokens of claude.ai's own instructions and tools per conversation. Hidden parts such as web pages
@@ -227,9 +227,9 @@
   ┌ Docker container hermes-box ─────────────────────────────────────┴───────────┐
   │ delegate server (holds the token) ─▶ hermes chat … as user "hermes"          │
   │ chat from this console ─────────────▶ hermes chat … as user "hermes"         │
-  │ firewall: internet yes; home network, Tailscale devices, laptop ports no     │
+  │ firewall: internet yes; home network, Tailscale devices, PC ports no     │
   └─────────────┬────────────────────────────────────────────────────────────────┘
-                │ only door to the laptop: host.docker.internal:11435
+                │ only door to the PC: host.docker.internal:11435
                 ▼
   Windows helper (Task Scheduler): ollama-guard ─▶ Ollama 127.0.0.1:11434 (GPU)
                                    keep-warm, keep-awake, desktop icon colour</pre>

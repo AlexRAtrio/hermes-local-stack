@@ -1,5 +1,5 @@
 """What hermes-console does, without the web part: talks to Docker (hermes-box), Ollama and the
-hermes-delegate folder on this laptop. Standard library only.
+hermes-delegate folder on your PC. Standard library only.
 """
 from __future__ import annotations
 
@@ -541,7 +541,7 @@ def claude_ai_usage(since: float = 0, cached_weight: float | None = None) -> dic
 
 
 # Claude Code writes every exchange, with its token counts, to ~/.claude/projects/*/*.jsonl. claude.ai
-# chats aren't stored on this laptop, so the "share of your usage" covers Claude Code only.
+# chats aren't stored on your PC, so the "share of your usage" covers Claude Code only.
 CLAUDE_PROJECTS = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
 CACHED_WEIGHT = 0.1     # cache re-reads count a tenth, as in usage.py (Anthropic's prompt-cache pricing)
 _transcripts: dict[Path, tuple[tuple, dict]] = {}   # path -> ((mtime, size), {message key: (time, counts)})
@@ -615,7 +615,7 @@ def settings() -> dict:
 # ------------------------------------------------------------------ direct chat with Hermes
 
 def open_terminal(hermes_session: str = "") -> str:
-    """Open a terminal window on this laptop with Hermes's own interactive session (same as typing
+    """Open a terminal window on your PC with Hermes's own interactive session (same as typing
     `hermes`), resuming a console chat's Hermes session when one is given."""
     shim = DELEGATE_DIR / "bin" / "hermes.cmd"
     if not shim.exists():
@@ -753,7 +753,7 @@ class ChatRunner:
         """The model Hermes uses, if it can see images; raises Error otherwise."""
         current = hermes_model()
         if "vision" not in (ollama("/api/show", {"model": current}).get("capabilities") or []):
-            raise Error(f"{current} can't see images. Load a vision model (qwen4u-vision) in the Model tab, "
+            raise Error(f"{current} can't see images. Load a vision model in the Model tab, "
                         "then send the image again.")
         return current
 

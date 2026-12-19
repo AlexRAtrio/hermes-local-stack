@@ -5,7 +5,7 @@
 
 Each round randomly decides which of the two models (config.yaml, `ab.models`) is A and which is B, and
 runs them one after the other on the same prompt, each loaded on its own (everything else unloaded first),
-the way Hermes loads its model on demand. Use the laptop normally while a side runs, to feel the lag.
+the way Hermes loads its model on demand. Use the PC normally while a side runs, to feel the lag.
 
   chat    the prompt goes straight to the model (one answer, ~1 min a side)
   hermes  the prompt goes to Hermes as a delegated research task, with Hermes switched to that model

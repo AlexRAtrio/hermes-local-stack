@@ -96,3 +96,16 @@ ollama ps    # the model and its CPU/GPU split
 ```
 
 Then in Claude: "Use Hermes to compare the three cheapest ... and cite sources."
+
+## Troubleshooting
+
+| symptom | what to check |
+|---|---|
+| `.ps1` scripts won't run | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, once |
+| A task fails with "Ollama isn't running" | Start Ollama, then `Start-ScheduledTask hermes-delegate` (ollama-guard on 11435 must be up: `curl http://127.0.0.1:11435/api/version`) |
+| `CUDA error: out of memory` when the model loads | Use a text-only build (step 1), keep `OLLAMA_GPU_OVERHEAD`, or pick a smaller model |
+| The PC crawls while a task runs | The model spills into system RAM: check `ollama ps`, close heavy apps or pick a smaller model ([model notes](model-notes.md)) |
+| claude.ai says the connector failed | `check.py --url https://<your-pc>.<your-tailnet>.ts.net/mcp` from step 4; `tailscale funnel status`; the header must be `Bearer <token>` with the current token |
+| Tasks run but answers have no sources | Hermes has no web search: re-run `hermes setup` in the container and add the Tavily key |
+
+Logs: `docker logs hermes-box`, `delegate\logs\host.log`, and the console's Logs tab.

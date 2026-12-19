@@ -28,7 +28,7 @@ services:
     # then runs the normal box/entrypoint.sh. Remove this line and the 9120 port/volume lines to go back.
     entrypoint: ["/bin/sh", "/app/box/webapp-start.sh"]
     ports:
-      - "127.0.0.1:8765:8765"        # only this laptop; Tailscale Funnel forwards to it
+      - "127.0.0.1:8765:8765"        # only your PC; Tailscale Funnel forwards to it
       - "127.0.0.1:9120:9120"        # Hermes Webapp, loopback only (sign-in: dashboard.basic_auth)
     volumes:
       - hermes-data:/opt/data        # Hermes's home: config, Tavily key, memories, its workspace

@@ -182,7 +182,7 @@ class JobRunner:
 
     def _run(self, job: Job) -> None:
         if not self._ollama_up():
-            job.error = "Ollama isn't running on the laptop, so Hermes can't work. Start Ollama and retry."
+            job.error = "Ollama isn't running on the PC, so Hermes can't work. Start Ollama and retry."
             return
         prompt_file = self.prompt_dir / f"{job.id}.prompt.txt"
         prompt_file.write_text(worker_brief(self.toolsets) + job.task + FORMAT_REMINDER, encoding="utf-8")

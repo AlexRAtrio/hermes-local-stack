@@ -1,7 +1,7 @@
 """Reverse proxy for the Hermes Webapp (the browser Desktop that hermes-box's gateway serves on 127.0.0.1:9120).
 
 The console serves it under /hermes/ on its own origin, so the Hermes tab can show it in a frame and the phone
-needs only the console's Tailscale address. The console's own guards (localhost Host, or the laptop owner's
+needs only the console's Tailscale address. The console's own guards (localhost Host, or the PC owner's
 Tailscale login) run first; the Webapp's own sign-in still applies behind them.
 
 - X-Forwarded-Prefix: /hermes makes the Webapp build its links, cookies and redirects under /hermes.

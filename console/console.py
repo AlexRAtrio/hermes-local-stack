@@ -39,12 +39,12 @@ PORT = int(os.environ.get("HERMES_CONSOLE_PORT", "8770"))
 KEY = secrets.token_urlsafe(24)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 # From your other devices: Tailscale Serve (tailnet only, never Funnel) proxies
-# https://<laptop>.<tailnet>.ts.net:8443 to 127.0.0.1:8770. See README "From another computer or your phone".
+# https://<your-pc>.<tailnet>.ts.net:8443 to 127.0.0.1:8770. See README "From another computer or your phone".
 REMOTE_PORT = int(os.environ.get("HERMES_CONSOLE_REMOTE_PORT", "8443"))
 
 
 def tailscale_identity() -> tuple[set[str], str]:
-    """({this laptop's Tailscale host:port}, the Tailscale login that owns it), or (set(), "") without Tailscale."""
+    """({your PC's Tailscale host:port}, the Tailscale login that owns it), or (set(), "") without Tailscale."""
     try:
         out = subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, encoding="utf-8",
                              timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
@@ -113,7 +113,7 @@ def api_post(path: str, body: dict, remote: bool = False):
         return {"steps": backend.switch_model(str(body.get("name", "")), bool(body.get("force")))}
     if path == "/api/terminal":
         if remote:
-            raise backend.Error("Open in terminal opens a window on the laptop itself, so it only works there.")
+            raise backend.Error("Open in terminal opens a window on the PC itself, so it only works there.")
         chat_id = str(body.get("chat_id") or "")
         return {"message": backend.open_terminal(store.get(chat_id).get("hermes_session", "") if chat_id else "")}
     if path == "/api/chat/stop":
@@ -141,12 +141,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(421, {"error": "wrong host"})
             return False
         # Through Tailscale Serve: it connects from 127.0.0.1 and adds the signed-in user's login (it strips any
-        # such header a client sends). Only the laptop owner's devices get in; Funnel (public) never does.
+        # such header a client sends). Only the PC owner's devices get in; Funnel (public) never does.
         if (self.client_address[0] != "127.0.0.1" or self.headers.get("Tailscale-Funnel-Request")
                 or not OWNER or self.headers.get("Tailscale-User-Login", "") != OWNER):
             log.warning("refused remote request: login=%r funnel=%r", self.headers.get("Tailscale-User-Login"),
                         self.headers.get("Tailscale-Funnel-Request"))
-            self._send(403, {"error": "only the laptop owner's Tailscale devices can use this console"})
+            self._send(403, {"error": "only the PC owner's Tailscale devices can use this console"})
             return False
         return True
 

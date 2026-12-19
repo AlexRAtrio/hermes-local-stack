@@ -99,7 +99,7 @@ $u = [Environment]::GetEnvironmentVariable('Path','User')
 $env:Path = "$m;$u"
 """),
     Paragraph("The first answer can take ~20 s more if the model isn't loaded (see section 7). Expect "
-              "roughly 10-60 s per agent step on this laptop.", small),
+              "roughly 10-60 s per agent step on your PC.", small),
 
     Paragraph("2. Inside a session", h2),
     table([
