@@ -1,4 +1,4 @@
-"""hermes-delegate: an MCP server that lets Claude hand tasks to the local Hermes Agent.
+"""hermes-delegate: an MCP server that lets any AI agent or assistant hand tasks to the local Hermes Agent.
 
 Run:  .venv\\Scripts\\python.exe server.py
 Config comes from .env (see .env.example). Every request except GET /health needs
@@ -92,14 +92,14 @@ _EXTRA_USES = (". Also small self-contained code jobs: fetch data and compute, a
                "snippet to check its real output or behaviour of a library version; parse or convert a file it "
                "downloads; quick experiments that need a real interpreter. Ask it to show the commands it ran and "
                "their output" if SANDBOXED else "")
-# What Claude must know to use Hermes well. Every client shows Claude the tool descriptions, but not every
-# client shows the server instructions, so the essentials are in delegate_task's description too, and the
+# What the calling agent must know to use Hermes well. Every MCP client shows the model the tool descriptions,
+# but not every client shows the server instructions, so the essentials are in delegate_task's description too, and the
 # trust rule comes back with each result (TRUST_NOTE), where it matters.
 WHEN = (
     "Use it first for web search and retrieval: anything that needs several searches or reading long pages, "
     "documents or PDFs at a URL, then returning an answer, facts, a comparison or a summary (prices, "
     "options, current versions, news, what a long doc says){extra}. The user set this up so that this work "
-    "runs on their own computer instead of using Claude's budget. Skip it for things you can answer from knowledge "
+    "runs on their own computer instead of using your paid model budget. Skip it for things you can answer from knowledge "
     "in one line, for tasks needing the user's files, accounts or your other connectors, and when the user "
     "says not to. If the user asks to use Hermes, use it.")
 BRIEF = (
@@ -151,7 +151,7 @@ def _view(job: Job, max_chars: int) -> dict:
 
 
 def _counted(job: Job, out: dict, extra_chars: int = 0) -> dict:
-    """Record how much text this exchange cost Claude (for usage.py), then return the reply."""
+    """Record how much text this exchange cost the calling agent (for usage.py), then return the reply."""
     runner.count_claude_chars(job, len(json.dumps(out, ensure_ascii=False)) + extra_chars)
     return out
 

@@ -1,15 +1,15 @@
 # console: Hermes Console
 
 A small local web app to see and run the whole Hermes setup from one place, and to **chat with Hermes
-directly**, without Claude in between. Part of [hermes-local-stack](../README.md).
+directly**, without an assistant in between. Part of [hermes-local-stack](../README.md).
 
 | tab | what it does |
 |---|---|
-| **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the Claude connector (Tailscale Funnel). Load the model, or **Stop everything and unload** (kill switch, below). Last delegated tasks. |
-| **Hermes** | The Hermes Webapp (the browser version of Hermes Desktop that hermes-box's gateway serves), inside the console. Chat with live thinking and tool calls, every Hermes session (console chats and Claude's delegated tasks included, resumable), skills, routines (cron), Hermes's config and logs. Sign in with `HERMES_WEBAPP_USERNAME` / `HERMES_WEBAPP_PASSWORD` from `delegate/.env`. See [The Hermes tab](#the-hermes-tab). |
-| **Chat (classic)** | Hidden from the tab bar; open it at `#chat` (its button appears then). Talk to Hermes in the container with the same tools Claude's delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **📎 Image**: attach, paste or drop an image to ask about it (needs a vision model: any Ollama model with image input). Hermes can then search the web or use the terminal about it. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
+| **Overview** | Live status: hermes-box container, Ollama and what's loaded (RAM / GPU share), keep-warm, Windows helper, the MCP connector (Tailscale Funnel). Load the model, or **Stop everything and unload** (kill switch, below). Last delegated tasks. |
+| **Hermes** | The Hermes Webapp (the browser version of Hermes Desktop that hermes-box's gateway serves), inside the console. Chat with live thinking and tool calls, every Hermes session (console chats and delegated tasks included, resumable), skills, routines (cron), Hermes's config and logs. Sign in with `HERMES_WEBAPP_USERNAME` / `HERMES_WEBAPP_PASSWORD` from `delegate/.env`. See [The Hermes tab](#the-hermes-tab). |
+| **Chat (classic)** | Hidden from the tab bar; open it at `#chat` (its button appears then). Talk to Hermes in the container with the same tools delegated tasks get (web, browser, terminal with Python/Node, files). Shows each reply as it happens, in order: the model's thinking, tool calls (with a "running…" marker and their output), narration and the answer. Keeps conversations (each resumes its Hermes session), Stop button. **📎 Image**: attach, paste or drop an image to ask about it (needs a vision model: any Ollama model with image input). Hermes can then search the web or use the terminal about it. **Open in terminal** opens Hermes's own interactive session in Windows Terminal, continuing the selected chat. |
 | **Model** | The Ollama models already downloaded, and a one-click switch of the model behind Hermes (see below). |
-| **Savings** | Claude tokens saved by delegating, with the per-task table (from `usage.py --json` in hermes-delegate, which replays each task's steps from Hermes's session), and that saving as a share of your Claude usage over the same period. Claude Code is read from its local logs in `~/.claude/projects`. claude.ai is estimated from a data export you import on that tab (claude.ai → Settings → Privacy → Export data). The export has no token counts, so they're estimated from message lengths. Only daily totals are kept, in `data/claude_ai_usage.json`. |
+| **Savings** | Tokens your agent saved by delegating, with the per-task table (from `usage.py --json` in hermes-delegate, which replays each task's steps from Hermes's session), and that saving as a share of your Claude usage over the same period. Claude Code is read from its local logs in `~/.claude/projects`. claude.ai is estimated from a data export you import on that tab (claude.ai → Settings → Privacy → Export data). The export has no token counts, so they're estimated from message lengths. Only daily totals are kept, in `data/claude_ai_usage.json`. |
 | **Guide** | What you can do, what you can change and where, how the parts fit together. |
 | **Logs** | Delegate server, Windows helper, container start-up. |
 
@@ -42,7 +42,7 @@ and a 64K context. Switching:
    tasks, chat here and `hermes` in a terminal all use;
 3. sets `DELEGATE_MODEL` in hermes-delegate's `.env` and restarts the Windows helper, so keep-warm and the
    desktop icon follow;
-4. unloads the old model and restarts hermes-box, so the connector instructions Claude reads name the new
+4. unloads the old model and restarts hermes-box, so the connector instructions agents read name the new
    model. If a delegated task is running it asks first, since the restart would cut it.
 
 ## Stop everything (kill switch)
@@ -57,7 +57,7 @@ GPU. In order, each step running even if an earlier one failed:
    left). That is the gateway, where every agent loop runs (delegated tasks, console and Webapp chats, cron
    runs) together with their in-flight Ollama calls, plus `hermes chat` clients, open `hermes`
    terminal sessions, and the commands and headless browsers the agents started. The delegate server runs as
-   root and stays up, so the Claude connector keeps working;
+   root and stays up, so the MCP connector keeps working;
 4. starts the gateway again, idle (`hermes gateway ensure`), so the Hermes tab and new tasks work;
 5. turns keep-warm off and unloads every model Ollama has loaded, not only Hermes's.
 
@@ -68,7 +68,7 @@ unchanged.
 
 ## From another computer or your phone
 
-Through **Tailscale Serve**, which is private to your Tailscale account (unlike Funnel, which Claude's connector
+Through **Tailscale Serve**, which is private to your Tailscale account (unlike Funnel, which the MCP connector
 uses and which is public): `https://<your-pc>.<your-tailnet>.ts.net:8443`. Set up on the PC once:
 
 ```powershell

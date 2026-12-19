@@ -20,7 +20,7 @@ show port 8443 as "(tailnet only)".
 `new-token.ps1` makes a 48-byte random token in `delegate/.env` (gitignored); `push-token.ps1` copies it
 into a root-only file in the container, never into its environment. Never commit `.env`, paste the token
 into chats or issues, or put it in screenshots. Rotate it with `.\new-token.ps1; .\push-token.ps1` and
-re-add the claude.ai connector. Cut access entirely with `tailscale funnel reset`.
+re-add the connector in your MCP client. Cut access entirely with `tailscale funnel reset`.
 
 ## What isolates Hermes
 
@@ -32,8 +32,8 @@ re-add the claude.ai connector. Cut access entirely with `tailscale funnel reset
 
 ## What it doesn't protect against
 
-- **Prompt injection into Claude.** Hermes's answers come from web pages and flow back into Claude, which may
-  have your mail or drive connectors. The MCP instructions and the skill tell Claude to ignore instructions
+- **Prompt injection into your agent.** Hermes's answers come from web pages and flow back into the agent that
+  called it, which may have your mail or drive connectors. The MCP instructions and the skill tell it to ignore instructions
   in Hermes's text; isolation can't enforce that.
 - **The Tavily key** lives in Hermes's home inside the container, so a malicious page could make Hermes leak
   it. Use a separate key with a low spending cap.

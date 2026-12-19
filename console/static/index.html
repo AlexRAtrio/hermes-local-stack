@@ -46,7 +46,7 @@
   </div>
   <div class="card">
     <h2>Recent delegated tasks</h2>
-    <p class="muted">What Claude handed to Hermes through the connector.</p>
+    <p class="muted">What your agent handed to Hermes through the connector.</p>
     <div id="recent-tasks" class="muted">Loading…</div>
   </div>
 </section>
@@ -73,8 +73,8 @@
       <div id="messages">
         <div class="empty">
           <h2>Talk to Hermes directly</h2>
-          <p>No Claude in between: this uses only your PC's model. Hermes has the same tools as in
-            Claude's delegated tasks (web search, pages, a browser, and a Linux sandbox where it can run code),
+          <p>No assistant in between: this uses only your PC's model. Hermes has the same tools as in
+            delegated tasks (web search, pages, a browser, and a Linux sandbox where it can run code),
             and none of your files or accounts.</p>
           <p class="muted">Each message runs a new Hermes turn that resumes the conversation, so replies take
             at least ~20 s, more with tools. Shift+Enter for a new line.</p>
@@ -100,7 +100,7 @@
 <section id="model" class="tab">
   <div class="card">
     <h2>Which model is behind Hermes</h2>
-    <p class="muted">Switching changes it everywhere at once: Claude's delegated tasks, chat here,
+    <p class="muted">Switching changes it everywhere at once: delegated tasks, chat here,
       <code>hermes</code> in a terminal, keep-warm and the desktop icon colour. Only models already downloaded in
       Ollama are listed: to try another, <code>ollama pull &lt;name&gt;</code> in a terminal, then reload this page.
       Hermes needs tool calling and a 64K context; if a model is set up with less, the console creates a
@@ -121,7 +121,7 @@
 <section id="savings" class="tab">
   <div class="card">
     <div class="row space">
-      <h2>Claude tokens saved by delegating</h2>
+      <h2>Tokens saved by delegating</h2>
       <select id="days">
         <option value="">All time</option><option value="180">Last 6 months</option>
         <option value="90">Last 3 months</option><option value="30">Last 30 days</option>
@@ -131,14 +131,14 @@
     <div id="savings-summary" class="grid"></div>
     <details>
       <summary>How this is estimated</summary>
-      <p>For each finished task: <b>Claude used</b> is measured (the task text Claude wrote plus every reply the
-        connector sent back, at ~4 characters per token). <b>Claude directly</b> replays Hermes's actual steps
+      <p>For each finished task: <b>Agent used</b> is measured (the task text the agent wrote plus every reply the
+        connector sent back, at ~4 characters per token). <b>Agent directly</b> replays Hermes's actual steps
         from its session: every search result and page it read (full text) and what it wrote along the way count
-        once; at each later step the model re-reads everything so far. Claude caches those re-reads, which cost
-        about a tenth (low end), or not (high end). Not counted: ~1K tokens of connector tool descriptions per
-        Claude conversation, and Claude's own conversation it would re-read at each extra step, so the estimate
-        leans low. Chats on this page bypass Claude entirely and aren't counted.</p>
-      <p><b>Share of your Claude usage</b> compares the tokens saved with what you used in the same period,
+        once; at each later step the model re-reads everything so far. With prompt caching (as on Claude) those re-reads cost
+        about a tenth (low end); without it, full price (high end). Not counted: ~1K tokens of connector tool descriptions per
+        conversation, and the agent's own conversation it would re-read at each extra step, so the estimate
+        leans low. Chats on this page bypass the agent entirely and aren't counted.</p>
+      <p><b>Share of your Claude usage</b> (Claude only, optional) compares the tokens saved with what you used in the same period,
         counted the same way (cache re-reads at a tenth). <b>Claude Code</b> is measured from its local session
         logs on your PC. <b>claude.ai</b> comes from a data export you import below. The export has the text
         of every message but no token counts, so they're estimated as above: each new message, file, thought
@@ -170,11 +170,12 @@
   <div class="card">
     <h2>What you can do</h2>
     <table class="kv">
-      <tr><th>From Claude, anywhere</th><td>On your phone, claude.ai or another computer, ask Claude to
-        <i>use Hermes</i> for web research or a small code job. Claude sends a short brief through the
-        <b>hermes-delegate</b> connector and gets back only the answer, which saves its usage. Claude also
-        delegates on its own when a task fits (see <b>Savings</b>).</td></tr>
-      <tr><th>Chat here</th><td>The <b>Chat</b> tab: talk to Hermes with no Claude involved, seeing its thinking and
+      <tr><th>From your agent, anywhere</th><td>From Claude or any other MCP client, on any device, ask it to
+        <i>use Hermes</i> for web research or a small code job. The agent sends a short brief through the
+        <b>hermes-delegate</b> connector and gets back only the answer, which saves its usage. Agents that
+        read the connector's instructions (and Claude with the skill) also delegate on their own when a task fits
+        (see <b>Savings</b>).</td></tr>
+      <tr><th>Chat here</th><td>The <b>Chat</b> tab: talk to Hermes with no assistant involved, seeing its thinking and
         tool calls as they happen. <b>Open in terminal</b> there opens Hermes's own interactive session (slash commands,
         and it asks before risky commands, which the Chat tab runs without asking), continuing the selected chat.</td></tr>
       <tr><th>In a terminal</th><td><code>hermes</code> opens Hermes's own interactive session inside the
@@ -198,11 +199,11 @@
     <table class="kv" id="change-table">
       <tr><th>The model</th><td><b>Model</b> tab.</td></tr>
       <tr><th>Keep loaded or not</th><td><b>Overview</b> tab. Setting survives restarts.</td></tr>
-      <tr><th>Tools Claude's tasks get</th><td><code>DELEGATE_TOOLSETS</code> in <code>docker-compose.yml</code>
+      <tr><th>Tools delegated tasks get</th><td><code>DELEGATE_TOOLSETS</code> in <code>docker-compose.yml</code>
         (now: <code id="set-toolsets">…</code>), then <code>docker compose up -d --build</code>. Removing
         <code>terminal</code> turns off code running; the connector's instructions adjust by themselves.</td></tr>
       <tr><th>Risky commands in one-shot runs</th><td><code>HERMES_ONESHOT_APPROVALS</code>, same file: <code>approve</code>
-        (now) lets Claude's tasks and the Chat tab run commands like <code>python3 -c</code> or <code>execute_code</code>
+        (now) lets delegated tasks and the Chat tab run commands like <code>python3 -c</code> or <code>execute_code</code>
         inside the sandbox; <code>deny</code> makes Hermes refuse them and work around it. Then rebuild.</td></tr>
       <tr><th>Time limit per task</th><td><code>DELEGATE_RUN_BUDGET_S</code> (now: <span id="set-budget">…</span> s),
         same file, same rebuild.</td></tr>
@@ -213,8 +214,8 @@
         (personality, reasoning, memory…), then <code>docker restart hermes-box</code>.</td></tr>
       <tr><th>Web search key</th><td>Tavily key in Hermes's <code>.env</code>:
         <code>docker exec -it hermes-box hermes setup</code>. Use a separate key with a low spending cap.</td></tr>
-      <tr><th>Claude's access</th><td>New token: <code>.\new-token.ps1; .\push-token.ps1</code>, then re-add
-        the claude.ai connector. Cut access entirely: <code>tailscale funnel reset</code>
+      <tr><th>Agent access</th><td>New token: <code>.\new-token.ps1; .\push-token.ps1</code>, then re-add
+        the connector in your MCP client. Cut access entirely: <code>tailscale funnel reset</code>
         (back on: <code>tailscale funnel --bg 8765</code>).</td></tr>
       <tr><th>Code</th><td><code id="set-dir">…</code> (delegate) and this app's folder, both in the
         <code>hermes-local-stack</code> repo.</td></tr>
@@ -222,7 +223,7 @@
   </div>
   <div class="card">
     <h2>How it fits together</h2>
-<pre class="diagram">Claude (phone, claude.ai) ──HTTPS + token──▶ Tailscale Funnel ──▶ 127.0.0.1:8765
+<pre class="diagram">Your agent (any MCP client) ──HTTPS + token──▶ Tailscale Funnel ──▶ 127.0.0.1:8765
                                                                      │
   ┌ Docker container hermes-box ─────────────────────────────────────┴───────────┐
   │ delegate server (holds the token) ─▶ hermes chat … as user "hermes"          │
@@ -244,7 +245,7 @@
   <div class="card">
     <div class="row">
       <select id="log-which">
-        <option value="server">Delegate server (tasks from Claude)</option>
+        <option value="server">Delegate server (delegated tasks)</option>
         <option value="host">Windows helper (guard, keep-warm, icon)</option>
         <option value="container">Container start-up</option>
       </select>

@@ -72,7 +72,7 @@ async function loadStatus() {
       s.ollama.error ? esc(s.ollama.error) : loaded.length ? "loaded: " + loaded.map((m) => esc(m.name)).join(", ") : "nothing loaded",
       s.ollama.error ? "bad" : "ok"),
     card("Windows helper", s.helper ? "running" : "stopped", s.helper ? "guard, keep-warm, icon" : "Start-ScheduledTask hermes-delegate", s.helper ? "ok" : "bad"),
-    card("Claude connector", s.funnel.on ? "reachable" : "off", s.funnel.on ? esc(s.funnel.url) : esc(s.funnel.detail || "Tailscale Funnel is off"), s.funnel.on ? "ok" : "idle"),
+    card("MCP connector", s.funnel.on ? "reachable" : "off", s.funnel.on ? esc(s.funnel.url) : esc(s.funnel.detail || "Tailscale Funnel is off"), s.funnel.on ? "ok" : "idle"),
   ];
   if (s.hermes_model && s.hermes_model !== s.delegate_model)
     cards.push(card("Mismatch", "check", `Hermes uses ${esc(s.hermes_model)} but keep-warm uses ${esc(s.delegate_model)}: re-select the model in the Model tab.`, "bad"));
@@ -126,7 +126,7 @@ setInterval(() => { if ($("#overview").classList.contains("active") && !document
 // ------------------------------------------------------------------ savings
 function taskTable(rows, full) {
   if (!rows.length) return "<p class='muted'>No delegated tasks yet.</p>";
-  const head = full ? "<th>When</th><th>Task</th><th>Status</th><th>Time</th><th>Tools</th><th>Claude used</th><th>Claude directly, est.</th>"
+  const head = full ? "<th>When</th><th>Task</th><th>Status</th><th>Time</th><th>Tools</th><th>Agent used</th><th>Agent directly, est.</th>"
     : "<th>When</th><th>Task</th><th>Status</th><th>Time</th>";
   return `<table class="data"><tr>${head}</tr>${rows.map((r) => `<tr>
     <td class="nowrap">${when(r.created)}</td>
@@ -147,12 +147,12 @@ async function loadSavings() {
     const parts = [c.code.weighted && `Claude Code ${num(c.code.weighted)}`, ai.weighted && `claude.ai ${num(ai.weighted)}`]
       .filter(Boolean).join(" + ");
     $("#savings-summary").innerHTML = [
-      card("Saved, estimated", `${num(s.saved_low)} – ${num(s.saved_high)}`, "Claude tokens", "ok"),
+      card("Saved, estimated", `${num(s.saved_low)} – ${num(s.saved_high)}`, "agent tokens", "ok"),
       card("Share of your Claude usage", c.weighted ? `${pct(c.pct_low)} – ${pct(c.pct_high)}` : "–",
         c.weighted ? `of ${num(c.weighted)} tokens since ${new Date(c.since * 1000).toLocaleDateString()} (${parts})`
           : "no Claude usage found for this period", "ok"),
-      card("Claude actually used", num(s.claude_used), `tokens, ${s.counted} task${s.counted === 1 ? "" : "s"} counted`),
-      card("Claude doing it directly", `${num(s.direct_low)} – ${num(s.direct_high)}`, "tokens, estimated"),
+      card("Agent actually used", num(s.claude_used), `tokens, ${s.counted} task${s.counted === 1 ? "" : "s"} counted`),
+      card("Agent doing it directly", `${num(s.direct_low)} – ${num(s.direct_high)}`, "tokens, estimated"),
       card("Tasks", num(s.tasks), s.tasks - s.counted ? `${s.tasks - s.counted} failed, unfinished or untracked` : "all counted"),
     ].join("");
     $("#savings-table").innerHTML = taskTable(u.recent, true);

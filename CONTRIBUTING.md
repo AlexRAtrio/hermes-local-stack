@@ -7,6 +7,6 @@ Issues and pull requests are welcome, especially Linux/macOS support, other GPUs
   `<your-pc>.<your-tailnet>.ts.net`.
 - Keep the security model intact: nothing new reachable from the container, and the console stays off
   Tailscale Funnel.
-- If you change what Claude reads about Hermes (`WHEN`, `BRIEF`, `TRUST` in `delegate/server.py`), update
+- If you change what calling agents read about Hermes (`WHEN`, `BRIEF`, `TRUST` in `delegate/server.py`), update
   `skills/hermes-delegate/SKILL.md` to match, and the other way round.
 - Report measurements (tokens/s, RAM/VRAM from `ollama ps`, `bench.py` results) rather than impressions.

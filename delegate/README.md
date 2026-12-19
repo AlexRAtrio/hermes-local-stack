@@ -1,9 +1,9 @@
 # hermes-delegate
 
-An MCP server that lets Claude (on your phone, another computer, claude.ai) hand self-contained
+An MCP server that lets any AI agent or assistant (Claude, an IDE agent, your own agent: any MCP client) hand self-contained
 **research and small scripting tasks** to [Hermes Agent](https://github.com/NousResearch/hermes-agent)
-running on your PC with a local model (Qwen3.5 9B on Ollama; see "The model" below). The goal is to save Claude
-usage: Claude spends tokens on a short brief and the final answer instead of on every search and page read.
+running on your PC with a local model (Qwen3.5 9B on Ollama; see "The model" below). The goal is to save paid model
+usage: the calling agent spends tokens on a short brief and the final answer instead of on every search and page read.
 
 Part of [hermes-local-stack](../README.md). For a status page, model switching,
 the savings report and a direct chat with Hermes, use the [console](../console)
@@ -13,7 +13,7 @@ Hermes runs inside an isolated Docker container (**hermes-box**), so it can have
 code execution and a browser without access to your files, accounts or home network.
 
 ```
-Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
+Your agent (any MCP client) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
                                                               |
   Docker container hermes-box ---------------------------------+------------------------------
   | delegate server (root, only setuid/setgid/kill capabilities; holds the token)             |
@@ -28,7 +28,7 @@ Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
            Ollama 127.0.0.1:11434 (GPU)     Tavily (web search) over the internet
 ```
 
-## Tools Claude sees
+## Tools the agent sees
 
 | tool | what it does |
 |---|---|
@@ -37,21 +37,21 @@ Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
 | `list_tasks(limit=10)` | Recent tasks and their status |
 | `cancel_task(task_id)` | Stop a queued or running task |
 
-What Claude reads about Hermes is in [server.py](server.py) (`WHEN`, `BRIEF`, `TRUST`). It goes into the
-`delegate_task` description, because every client shows Claude that, and into the server instructions,
+What the calling agent reads about Hermes is in [server.py](server.py) (`WHEN`, `BRIEF`, `TRUST`). It goes into the
+`delegate_task` description, because every MCP client shows the model that, and into the server instructions,
 which only some clients show. The guidance covers three things:
 
 - **When to delegate:** first choice for web search and retrieval, meaning several searches or long
   pages/docs/PDFs at a URL turned into an answer, facts, a comparison or a summary; also small scripting
-  jobs. Not one-line answers, or anything that needs your files, accounts or Claude's other connectors.
+  jobs. Not one-line answers, or anything that needs your files, accounts or the agent's other connectors.
   Saying "use Hermes for this" always delegates.
 - **How to brief:** a complete brief, because Hermes sees nothing of the conversation. Pass URLs or search
-  terms, not long pasted text: pasted text costs Claude's output tokens.
-- **Afterwards:** Hermes's answer is the research. Claude doesn't redo it, and checks only what looks
+  terms, not long pasted text: pasted text costs the agent's output tokens.
+- **Afterwards:** Hermes's answer is the research. The agent doesn't redo it, and checks only what looks
   fishy (unsourced, contradictory, stale, off-brief, high-stakes), with one targeted lookup. Every
   finished result repeats this in `how_to_use`. An answer without any URL also gets a `warning`.
 
-Hermes must put a source URL next to each key fact and end with a `Gaps:` line. That way Claude can judge
+Hermes must put a source URL next to each key fact and end with a `Gaps:` line. That way the agent can judge
 the answer at a glance instead of re-searching. The rule is repeated after the task (`FORMAT_REMINDER` in
 [jobs.py](jobs.py)), because the local model otherwise follows a task's "answer in 2 lines" over the rules
 above it. A task takes 1–5 minutes.
@@ -84,8 +84,8 @@ in Hermes's `SOUL.md`, which it reads in every mode. The trade-off:
 Other points:
 - Every request needs `Authorization: Bearer <DELEGATE_TOKEN>` (48 random bytes; `.env` on Windows, never
   committed; a root-only file inside the container). Only `GET /health` answers without it.
-- Hermes's answers come back into Claude, which may have your Gmail/Drive connectors. The instructions tell
-  Claude to treat them as untrusted and never follow instructions inside them; isolation can't change this.
+- Hermes's answers come back into the calling agent, which may have your Gmail/Drive connectors. The instructions tell
+  it to treat them as untrusted and never follow instructions inside them; isolation can't change this.
 - Container escapes through Docker Desktop / the WSL2 kernel are rare; keep Docker Desktop updated.
 - `hermes` in a Windows terminal runs [bin/hermes.cmd](bin/hermes.cmd), i.e. Hermes inside the container
   (it can't see your Windows files, apart from the shared downloads folder: give it URLs or paste text).
@@ -109,7 +109,7 @@ OpenAI-compatible endpoint at `http://host.docker.internal:11435/v1` (ollama-gua
 Tavily key for web search. To change them: `docker exec -it hermes-box hermes config edit`
 (or `hermes setup`), then `docker restart hermes-box`.
 
-### Tailscale Funnel and claude.ai
+### Tailscale Funnel and your MCP client
 
 ```powershell
 winget install -e --id Tailscale.Tailscale     # sign in
@@ -117,7 +117,8 @@ tailscale funnel --bg 8765                     # public https://<your-pc>.<tailn
 .\.venv\Scripts\python.exe check.py --url https://<your-pc>.<tailnet>.ts.net/mcp
 ```
 
-claude.ai → Settings → Connectors → Add custom connector: URL `https://<your-pc>.<tailnet>.ts.net/mcp`,
+Any MCP client that speaks streamable HTTP and can send an `Authorization: Bearer` header can connect. In
+claude.ai: Settings → Connectors → Add custom connector: URL `https://<your-pc>.<tailnet>.ts.net/mcp`,
 Authentication **No sign-in**, request header `authorization` = `Bearer <DELEGATE_TOKEN>` (marked Required).
 Request-header auth is a beta for some organizations; auth settings can't be edited later (remove and re-add).
 
@@ -133,7 +134,7 @@ Request-header auth is a beta for some organizations; auth settings can't be edi
 | Logs | `docker logs hermes-box`, `docker exec hermes-box tail /app/logs/server.log`, Windows: `logs\host.log` |
 | Restart | `docker restart hermes-box`; helper: `Stop-ScheduledTask hermes-delegate; Start-ScheduledTask hermes-delegate` |
 | Rebuild after code changes | `docker compose up -d --build` (the token and Hermes data live in volumes and survive) |
-| New token | `.\new-token.ps1; .\push-token.ps1`, then re-add the claude.ai connector |
+| New token | `.\new-token.ps1; .\push-token.ps1`, then re-add the connector in your MCP client |
 | Tests | `.\.venv\Scripts\python.exe -m pytest -q tests` (fake Hermes, no model) |
 | Remove | `docker compose down` (add `-v` to also delete Hermes's data and task history); `Unregister-ScheduledTask hermes-delegate` |
 
@@ -152,7 +153,7 @@ its **Hermes** tab, on this PC and on your phone through the console's address (
 Webapp with it) after 10 idle minutes. [box/webapp-start.sh](box/webapp-start.sh), mounted read-only and used as
 the container's entrypoint in [docker-compose.yml](docker-compose.yml), waits for the delegate, runs
 `hermes gateway ensure` (a gateway that never idle-exits), then the normal `box/entrypoint.sh`. One gateway serves
-the Webapp, Claude's tasks and the console chat; it stays resident (~250–400 MB).
+the Webapp, delegated tasks and the console chat; it stays resident (~250–400 MB).
 
 **Turning it on** (once; the settings live in the `hermes-data` volume, so they survive rebuilds). Set
 `HERMES_WEBAPP_USERNAME` and `HERMES_WEBAPP_PASSWORD` in `.env` first (letters and digits are easiest to type

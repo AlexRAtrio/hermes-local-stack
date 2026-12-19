@@ -1,4 +1,4 @@
-"""Talk to the running server like claude.ai does: list tools, optionally run a task.
+"""Talk to the running server like an MCP client (claude.ai, an IDE, any agent) does: list tools, optionally run a task.
 
     .venv\\Scripts\\python.exe check.py                       # local, list tools
     .venv\\Scripts\\python.exe check.py --task "..."          # run a task and poll until done

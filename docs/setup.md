@@ -52,7 +52,7 @@ Choose a custom OpenAI-compatible endpoint `http://host.docker.internal:11435/v1
 `qwen3.5-9b-agent`, and add your Tavily key for web search. Check with `hermes status`.
 Put `delegate\bin` on your PATH if you want `hermes` in any terminal to open Hermes in the container.
 
-## 4. Claude connector (Tailscale Funnel)
+## 4. Connect your agent (Tailscale Funnel)
 
 ```powershell
 winget install -e --id Tailscale.Tailscale     # then sign in
@@ -60,11 +60,13 @@ tailscale funnel --bg 8765                     # public https://<your-pc>.<your-
 cd delegate; .\.venv\Scripts\python.exe check.py --url https://<your-pc>.<your-tailnet>.ts.net/mcp
 ```
 
-claude.ai → Settings → Connectors → Add custom connector: URL `https://<your-pc>.<your-tailnet>.ts.net/mcp`,
+Any MCP client that speaks streamable HTTP and can send a bearer header can connect: the URL is
+`https://<your-pc>.<your-tailnet>.ts.net/mcp` and the header is `Authorization: Bearer <DELEGATE_TOKEN>`.
+For example, in claude.ai: Settings → Connectors → Add custom connector: URL `https://<your-pc>.<your-tailnet>.ts.net/mcp`,
 Authentication **No sign-in**, request header `authorization` = `Bearer <DELEGATE_TOKEN from delegate\.env>`.
 Auth settings can't be edited later: to change the token, remove and re-add the connector.
 
-Then add the skill: zip [`skills/hermes-delegate`](../skills/hermes-delegate) and upload it in claude.ai's
+For Claude, also add the skill: zip [`skills/hermes-delegate`](../skills/hermes-delegate) and upload it in claude.ai's
 skills settings, or copy the folder to `~/.claude/skills/` for Claude Code.
 
 ## 5. The console
@@ -95,7 +97,7 @@ cd delegate; .\.venv\Scripts\python.exe check.py --task "What is the latest Olla
 ollama ps    # the model and its CPU/GPU split
 ```
 
-Then in Claude: "Use Hermes to compare the three cheapest ... and cite sources."
+Then in your agent: "Use Hermes to compare the three cheapest ... and cite sources."
 
 ## Troubleshooting
 
@@ -105,7 +107,7 @@ Then in Claude: "Use Hermes to compare the three cheapest ... and cite sources."
 | A task fails with "Ollama isn't running" | Start Ollama, then `Start-ScheduledTask hermes-delegate` (ollama-guard on 11435 must be up: `curl http://127.0.0.1:11435/api/version`) |
 | `CUDA error: out of memory` when the model loads | Use a text-only build (step 1), keep `OLLAMA_GPU_OVERHEAD`, or pick a smaller model |
 | The PC crawls while a task runs | The model spills into system RAM: check `ollama ps`, close heavy apps or pick a smaller model ([model notes](model-notes.md)) |
-| claude.ai says the connector failed | `check.py --url https://<your-pc>.<your-tailnet>.ts.net/mcp` from step 4; `tailscale funnel status`; the header must be `Bearer <token>` with the current token |
+| Your agent says the connector failed | `check.py --url https://<your-pc>.<your-tailnet>.ts.net/mcp` from step 4; `tailscale funnel status`; the header must be `Bearer <token>` with the current token |
 | Tasks run but answers have no sources | Hermes has no web search: re-run `hermes setup` in the container and add the Tavily key |
 
 Logs: `docker logs hermes-box`, `delegate\logs\host.log`, and the console's Logs tab.
