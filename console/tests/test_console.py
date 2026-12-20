@@ -302,6 +302,20 @@ def test_webapp_proxy(monkeypatch):
         up.shutdown()
 
 
+def test_server_queues_a_burst_of_connections():
+    """150 connections wait while the server is busy (the Webapp's first load on a phone)."""
+    import socket
+    httpd = console.Server(("127.0.0.1", 0), console.Handler)      # never accepts: all of them have to queue
+    socks = []
+    try:
+        for _ in range(150):
+            socks.append(socket.create_connection(httpd.server_address, timeout=2))
+    finally:
+        for s in socks:
+            s.close()
+        httpd.server_close()
+
+
 def test_stop_everything_runs_every_step_in_order(monkeypatch):
     calls = []
 
@@ -357,3 +371,31 @@ def test_stop_everything_keeps_going_after_a_failure(monkeypatch):
     steps = backend.stop_everything()
     assert steps[0] == "FAILED: the delegate isn't answering"
     assert "isn't running" in steps[1] and steps[2].startswith("No model was loaded")
+
+
+def test_backend_toggle(monkeypatch):
+    calls = []
+    state = {"backend": "local", "keys": {}, "models": {"local": "qwen", "blablador": "alias-code", "anthropic": "sonnet"}}
+
+    def fake_dexec(*cmd, user=None, timeout=30, input=None):
+        assert user == "root" and cmd[1] == "/app/backends.py"
+        if cmd[2] == "set":
+            state["backend"] = cmd[3]
+        return "a warning line\n" + json.dumps(state)
+    monkeypatch.setattr(backend, "dexec", fake_dexec)
+    monkeypatch.setattr(backend, "_write_warm", lambda on: calls.append(("warm", on)))
+    monkeypatch.setattr(backend, "unload_model", lambda: calls.append("unload"))
+    monkeypatch.setattr(backend, "ollama", lambda path, *a, **k: {"models": [{"name": "qwen"}]})
+    out = console.api_post("/api/backend", {"name": "anthropic"})
+    assert out["backend"] == "anthropic" and "sonnet" in out["message"] and calls == [("warm", False), "unload"]
+    assert console.api_get("/api/backend", {})["backend"] == "anthropic"
+    assert backend.ChatRunner(None).vision_model() == "sonnet"
+    calls.clear()
+    assert "on demand" in backend.set_backend("local")["message"] and calls == []
+    backend.set_backend("blablador")
+    for bad in (lambda: backend.set_backend("auto"), lambda: backend.ChatRunner(None).vision_model()):
+        try:
+            bad()
+            raise AssertionError("should refuse")
+        except backend.Error:
+            pass

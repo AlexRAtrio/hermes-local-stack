@@ -52,12 +52,15 @@ Choose a custom OpenAI-compatible endpoint `http://host.docker.internal:11435/v1
 `qwen3.5-9b-agent`, and add your Tavily key for web search. Check with `hermes status`.
 Put `delegate\bin` on your PATH if you want `hermes` in any terminal to open Hermes in the container.
 
-Optional, faster research on [Blablador](https://helmholtz-blablador.fz-juelich.de) (FZ Jülich; free for
-research, not for commercial use): get a key at https://token.blablador.fz-juelich.de, add
-`BLABLADOR_API_KEY=...` to `delegate\.env` and run `.\push-token.ps1` again. Tasks then run on Blablador's
-`alias-code` (`qwen4-35b` since 18 Dec 2026) through blablador-guard (127.0.0.1:11436 inside the container) and fall back to the local model;
-`backend="local"` keeps a task on the laptop. Details in the
-[delegate README](../delegate/README.md#blablador-backend).
+Optional, two faster places to run Hermes than the laptop. Add either key to `delegate\.env`, run
+`.\push-token.ps1` again, and pick the backend with the **Local / Blablador / Anthropic** switch in the console
+(it applies to tasks and chats alike, and nothing falls back by itself):
+
+- [Blablador](https://helmholtz-blablador.fz-juelich.de) (FZ Jülich; free for research, not for commercial use):
+  `BLABLADOR_API_KEY=...`, from https://token.blablador.fz-juelich.de. See the
+  [delegate README](../delegate/README.md#blablador-backend).
+- The Anthropic API (paid; Claude Max includes API credit): `ANTHROPIC_API_KEY=...`, from a Claude Console workspace
+  of its own with a monthly spend limit. See the [delegate README](../delegate/README.md#anthropic-backend).
 
 ## 4. Claude connector (Tailscale Funnel)
 

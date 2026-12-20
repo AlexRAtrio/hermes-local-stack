@@ -17,8 +17,8 @@ For each finished task:
   Saved         direct - Claude used.
 Not counted: the ~1K tokens of connector tool descriptions Claude loads per conversation, and Claude's own
 conversation, which it would also re-read at each extra step (so the estimate leans low).
-Totals are also split by backend (local = the laptop's model, blablador = Blablador; tasks from before the
-Blablador backend count as local), with the Blablador tokens the guard counted.
+Totals are also split by backend (local = the laptop's model, blablador, anthropic; tasks from before the
+Blablador backend count as local), with the tokens (and, for Anthropic, the dollars) the guards counted.
 Tasks whose Hermes session is gone fall back to the page text recorded in the task (cut at 5000 chars
 per page), counted once.
 """
@@ -136,8 +136,10 @@ def by_backend(jobs: list[dict], estimates: dict[str, dict]) -> dict:
         s = summary(mine, estimates, split=False)
         out[b] = {k: s[k] for k in ("tasks", "counted", "claude_used", "saved_low", "saved_high")}
         out[b]["fallbacks"] = sum(1 for j in mine if j.get("fallback"))
-        if b == "blablador":
-            out[b]["blablador_tokens"] = sum((j.get("backend_tokens") or {}).get("total", 0) for j in mine)
+        if b != "local":
+            out[b][f"{b}_tokens"] = sum((j.get("backend_tokens") or {}).get("total", 0) for j in mine)
+        if b == "anthropic":
+            out[b]["usd"] = round(sum((j.get("backend_tokens") or {}).get("usd", 0) for j in mine), 4)
     return out
 
 
@@ -186,7 +188,8 @@ def main() -> None:
     print(f"Doing it directly, estimated:  {s['direct_low']:>9,} to {s['direct_high']:,} tokens")
     print(f"Saved, estimated:              {s['saved_low']:>9,} to {s['saved_high']:,} tokens")
     for b, v in s["by_backend"].items():
-        extra = f", {v['blablador_tokens']:,} Blablador tokens" if "blablador_tokens" in v else ""
+        extra = f", {v[f'{b}_tokens']:,} {b.capitalize()} tokens" if f"{b}_tokens" in v else ""
+        extra += f", ${v['usd']:.2f}" if "usd" in v else ""
         fb = f", {v['fallbacks']} fell back from Blablador" if v["fallbacks"] else ""
         print(f"  {b:<10} {v['counted']} counted of {v['tasks']}, saved {v['saved_low']:,} to {v['saved_high']:,}{extra}{fb}")
     if s["replayed"] < s["counted"]:

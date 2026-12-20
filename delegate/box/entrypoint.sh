@@ -30,6 +30,9 @@ s6-setuidgid hermes env HOME=/opt/data /opt/hermes/.venv/bin/hermes config set \
     auxiliary.title_generation.enabled false >/dev/null 2>&1 \
     || echo "[delegate] couldn't turn off title generation"
 
+# Point Hermes's config at the backend selected in hermes-console (backends.py), before its gateway starts.
+/app/.venv/bin/python /app/backends.py sync >/dev/null || echo "[delegate] couldn't apply the selected backend"
+
 # Tell Hermes about the shared downloads folder (docker-compose.yml), in every mode (Claude's tasks, the
 # `hermes` terminal, the console chat): a marked block in SOUL.md, which it reads at the start of each
 # session. The block is rewritten at each start; the rest of SOUL.md is left as it is.

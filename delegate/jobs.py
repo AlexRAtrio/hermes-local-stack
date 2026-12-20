@@ -1,10 +1,13 @@
 """Job queues that run delegated tasks through Hermes Agent.
 
-Each job is a `hermes chat --oneshot` run with the configured toolsets. There are two queues:
+Each job is a `hermes chat --oneshot` run with the configured toolsets. There is a queue per backend:
   local      Hermes on the laptop's Ollama model, one task at a time (one GPU)
   blablador  Hermes on a Blablador model (Helmholtz / FZ Juelich), through blablador_guard,
              up to BLABLADOR_CONCURRENCY at once
-A task asks for backend auto (Blablador first, local if Blablador can't take it), blablador or local.
+  anthropic  Hermes on the Anthropic API, through anthropic_guard (which holds the spending limit),
+             up to ANTHROPIC_CONCURRENCY at once
+A task runs on the backend selected in hermes-console when it is queued (backends.py) and stays there: if that
+backend can't take it, the task fails and says why. There is no fallback to another backend.
 Jobs are saved as JSON so results survive a server restart.
 """
 from __future__ import annotations
@@ -21,6 +24,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from backends import BACKENDS
 from blablador_guard import normalise
 
 log = logging.getLogger("delegate.jobs")
@@ -61,11 +65,6 @@ FORMAT (whatever length the task asks for): the answer, with [n] markers on key 
 the numbered URLs; then one "Gaps:" line (what you couldn't find or confirm, or "none")."""
 
 
-BACKENDS = ("auto", "blablador", "local")
-# Blablador errors that move an auto task to the local model, if no model output came back yet.
-FALLBACK_ERRORS = {"unreachable", "server_error", "invalid_key", "missing_key", "throttled"}
-
-
 def has_sources(text: str) -> bool:
     return "http://" in text or "https://" in text
 
@@ -87,11 +86,11 @@ class Job:
     error: str = ""
     tools_used: list[str] = field(default_factory=list)
     hermes_session: str = ""
-    requested_backend: str = "local"   # what the caller asked for: auto | blablador | local
-    backend: str = "local"             # where it ran (or runs): blablador | local
+    requested_backend: str = "local"   # old tasks: what Claude asked for, when it could choose
+    backend: str = "local"             # where it ran (or runs): local | blablador | anthropic
     model: str = ""
-    fallback: str = ""                 # why an auto task moved from Blablador to local, if it did
-    backend_tokens: dict = field(default_factory=dict)   # Blablador tokens counted by the guard
+    fallback: str = ""                 # old tasks only: why it moved from Blablador to local
+    backend_tokens: dict = field(default_factory=dict)   # tokens (and Anthropic USD) counted by the guard
     model_switches: list[str] = field(default_factory=list)   # the guard's model switches and cut streams
     # Token accounting (see usage.py): what Hermes read and wrote, and what Claude received.
     hermes_tokens: dict = field(default_factory=dict)   # Hermes's own counts: input/output/total (all steps)
@@ -108,9 +107,9 @@ class JobRunner:
                  run_budget_s: int = 900, max_turns: int = 20,
                  ollama_url: str = "http://127.0.0.1:11434", command=None,
                  toolsets: str = "web", run_as: list[str] | None = None, prompt_dir: Path | None = None,
-                 workdir: Path | None = None, guard=None, local_model="",
-                 blablador_model: str = "alias-code", blablador_concurrency: int = 2,
-                 blablador_max_turns: int = 15, default_backend: str = "auto"):
+                 workdir: Path | None = None, guards: dict | None = None,
+                 selected=lambda: "local", local_model="", remote_models: dict | None = None,
+                 concurrency: dict | None = None, remote_max_turns: dict | None = None):
         self.dir = data_dir / "jobs"
         # Hermes reads its prompt from prompt_dir (in the container: a folder Hermes's user can read,
         # while jobs/ with every task's result stays root-only) and works in workdir.
@@ -123,21 +122,21 @@ class JobRunner:
         for d in (self.dir, self.prompt_dir, *(() if self.run_as else (self.workdir,))):
             d.mkdir(parents=True, exist_ok=True)
         self.run_budget_s, self.max_turns, self.ollama_url = run_budget_s, max_turns, ollama_url
-        self._command = command or self._hermes_command   # injectable for tests: command(prompt_file, extra_args)
+        self._command = command or self._hermes_command   # injectable for tests: command(prompt_file, extra_args, backend)
         # local_model: a name, or a function returning it (read when a task is queued, so a model switch shows)
-        self.guard, self._local_model = guard, local_model
-        self.blablador_model, self.blablador_max_turns = blablador_model, blablador_max_turns
-        self.default_backend = default_backend if default_backend in BACKENDS else "auto"
+        # guards: {"blablador": BlabladorGuard, "anthropic": AnthropicGuard}, the ones set up here.
+        # selected: returns the backend chosen in hermes-console, asked for every new task.
+        self.guards, self.selected, self._local_model = guards or {}, selected, local_model
+        self.remote_models, self.remote_max_turns = remote_models or {}, remote_max_turns or {}
         self.jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
         self._save_lock = threading.Lock()
-        self._queues: dict[str, queue.Queue[str]] = {"local": queue.Queue(), "blablador": queue.Queue()}
+        self._queues: dict[str, queue.Queue[str]] = {b: queue.Queue() for b in BACKENDS}
         self._procs: dict[str, subprocess.Popen] = {}
         self._load()
-        threading.Thread(target=self._worker, args=("local",), name="hermes-local", daemon=True).start()
-        for i in range(max(1, blablador_concurrency)):
-            threading.Thread(target=self._worker, args=("blablador",), name=f"hermes-blablador-{i}",
-                             daemon=True).start()
+        for b in BACKENDS:
+            for i in range(1 if b == "local" else max(1, (concurrency or {}).get(b, 2))):
+                threading.Thread(target=self._worker, args=(b,), name=f"hermes-{b}-{i}", daemon=True).start()
 
     def local_model(self) -> str:
         m = self._local_model
@@ -145,33 +144,27 @@ class JobRunner:
 
     # ------------------------------------------------------------ public
 
-    def submit(self, task: str, backend: str | None = None) -> Job:
-        """backend: auto | blablador | local (None = the default). Raises ValueError for anything else."""
-        requested = (backend or self.default_backend).strip().lower()
-        if requested not in BACKENDS:
+    def submit(self, task: str) -> Job:
+        backend = self.selected()
+        if backend not in BACKENDS:
             raise ValueError(f"backend must be one of {', '.join(BACKENDS)}")
-        job = Job(id=uuid.uuid4().hex[:10], task=task, requested_backend=requested)
-        if requested == "local":
-            job.backend, job.model = "local", self.local_model()
-        elif self.guard is None:
-            if requested == "blablador":
-                job.status, job.error, job.finished = "failed", "the Blablador backend isn't set up here", time.time()
-            job.backend, job.model, job.fallback = "local", self.local_model(), "blablador not set up"
-        elif not self.guard.key():
-            if requested == "blablador":
-                job.status, job.error, job.finished = ("failed", "no Blablador key is set up (push-token.ps1 copies "
-                                                       "BLABLADOR_API_KEY into the container)", time.time())
-            job.backend, job.model, job.fallback = "local", self.local_model(), "missing_key"
-        else:
-            job.backend, job.model = "blablador", self.blablador_model
+        model = self.local_model() if backend == "local" else self.remote_models.get(backend, "")
+        job = Job(id=uuid.uuid4().hex[:10], task=task, requested_backend=backend, backend=backend, model=model)
+        if backend != "local" and (backend not in self.guards or not self.guards[backend].key()):
+            job.status, job.finished = "failed", time.time()
+            job.error = self._cannot_run(backend, "missing_key")
         with self._lock:
             self.jobs[job.id] = job
         self._save(job)
         if job.status == "queued":
-            self._queues[job.backend].put(job.id)
-        log.info("job %s queued on %s (asked: %s%s): %.80r", job.id, job.backend, requested,
-                 f", fallback: {job.fallback}" if job.fallback else "", task)
+            self._queues[backend].put(job.id)
+        log.info("job %s %s on %s: %.80r", job.id, job.status, backend, task)
         return job
+
+    @staticmethod
+    def _cannot_run(backend: str, reason: str) -> str:
+        return (f"{backend.capitalize()} couldn't take the task ({reason}). There is no automatic fallback: the user "
+                "can pick another backend in hermes-console, then retry.")
 
     def get(self, job_id: str) -> Job | None:
         return self.jobs.get(job_id)
@@ -213,15 +206,13 @@ class JobRunner:
             job.status, job.started = "running", job.started or time.time()
             self._save(job)
             try:
-                if backend == "blablador":
-                    self._run_blablador(job)
-                else:
+                if backend == "local":
                     self._run(job)
+                else:
+                    self._run_remote(job)
             except Exception as e:  # keep the worker alive whatever happens
                 log.exception("job %s crashed", job.id)
                 job.status, job.error = "failed", f"internal error: {e}"
-            if job.status == "queued":    # handed over to the local queue
-                continue
             if job.status == "running":   # not cancelled meanwhile
                 job.status = "done" if job.result and not job.error else "failed"
             job.finished = job.finished or time.time()
@@ -230,50 +221,39 @@ class JobRunner:
                      job.id, job.status, job.backend, job.elapsed(), len(job.tools_used),
                      job.hermes_tokens.get("input", "?"), job.hermes_tokens.get("output", "?"), job.research_chars)
 
-    def _hermes_command(self, prompt_file: Path, extra: list[str]) -> list[str]:
-        max_turns = self.blablador_max_turns if extra else self.max_turns
+    def _hermes_command(self, prompt_file: Path, extra: list[str], backend: str = "local") -> list[str]:
+        max_turns = self.remote_max_turns.get(backend, self.max_turns)
         return [*self.run_as, self.hermes_bin, "chat", "--query-file", str(prompt_file), "--oneshot",
                 "-t", self.toolsets, "--ignore-rules", "--source", "tool",
                 # --run-budget is refused in this mode; the kill timer in _run enforces the time limit.
                 "--max-turns", str(max_turns), "--format", "stream-json", *extra]
 
-    def _run_blablador(self, job: Job) -> None:
-        """Run on Blablador through the guard. An auto task that Blablador couldn't serve before producing
-        any model output goes back on the local queue (job.fallback says why); a blablador task fails."""
-        status = self.guard.health()
+    def _run_remote(self, job: Job) -> None:
+        """Run on Blablador or Anthropic, through its guard."""
+        guard = self.guards[job.backend]
+        status = guard.health()
         if status != "ok":
-            return self._blablador_failed(job, status)
-        self.guard.open_job(job.id)
+            guard.forget_health()
+            job.error = self._cannot_run(job.backend, status)
+            return
+        guard.open_job(job.id)
         try:
-            self._run(job, ["--provider", "custom", "--base-url", self.guard.base_url(job.id),
-                            "--model", job.model, "--api-key", "set-by-blablador-guard"])
+            # Hermes picks the wire format from the address: .../v1 is OpenAI-style, .../anthropic the Messages API.
+            self._run(job, ["--provider", "custom", "--base-url", guard.base_url(job.id),
+                            "--model", job.model, "--api-key", "set-by-the-guard"])
         finally:
-            stats = self.guard.close_job(job.id)
+            stats = guard.close_job(job.id)
             job.backend_tokens = stats.tokens()
-            job.model_switches = stats.switches
-            if stats.model and stats.model != job.model:
-                job.model = f"{job.model} -> {stats.model}"   # where the last model call went
+            job.model_switches = getattr(stats, "switches", [])
+            last = getattr(stats, "model", "")
+            if last and last != job.model:
+                job.model = f"{job.model} -> {last}"   # where Blablador's last model call went
         if job.status == "cancelled":
             return
-        if job.result:
+        if job.result and job.backend == "blablador":
             job.result = normalise(job.result)
-        if not job.result and stats.ok == 0 and stats.last_error in FALLBACK_ERRORS:
-            return self._blablador_failed(job, stats.last_error)
-        if stats.last_error == "token_cap" and not job.result:
-            job.error = job.error or f"stopped at the Blablador token cap ({self.guard.job_token_cap} tokens)"
-
-    def _blablador_failed(self, job: Job, reason: str) -> None:
-        if reason in ("invalid_key", "missing_key", "unreachable"):
-            self.guard.forget_health()
-        if job.requested_backend != "auto":
-            job.error = f"Blablador couldn't take the task ({reason}); retry, or use backend \"local\""
-            return
-        log.info("job %s: Blablador %s, moving it to the local queue", job.id, reason)
-        job.fallback, job.backend, job.model = reason, "local", self.local_model()
-        job.status, job.result, job.error, job.tools_used = "queued", "", "", []
-        job.hermes_tokens, job.research_chars = {}, 0
-        self._save(job)
-        self._queues["local"].put(job.id)
+        if not job.result and stats.last_error:
+            job.error = f"{self._cannot_run(job.backend, stats.last_error)} {job.error}".strip()
 
     def _run(self, job: Job, extra: list[str] | None = None) -> None:
         if not extra and not self._ollama_up():
@@ -282,12 +262,13 @@ class JobRunner:
         prompt_file = self.prompt_dir / f"{job.id}.prompt.txt"
         prompt_file.write_text(worker_brief(self.toolsets) + job.task + FORMAT_REMINDER, encoding="utf-8")
         prompt_file.chmod(0o644)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("DELEGATE_", "BLABLADOR_"))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("DELEGATE_", "BLABLADOR_", "ANTHROPIC_"))}
         env.update(HERMES_HOME=self.hermes_home, PYTHONIOENCODING="utf-8")
         if self.run_as:   # container: run with the hermes user's home
             env["HOME"] = self.hermes_home
         proc = self._procs[job.id] = subprocess.Popen(
-            self._command(prompt_file, list(extra or [])), cwd=None if self.run_as else self.workdir, env=env,
+            self._command(prompt_file, list(extra or self._local_args(job)), job.backend),
+            cwd=None if self.run_as else self.workdir, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
             text=True, encoding="utf-8", errors="replace",
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -309,6 +290,13 @@ class JobRunner:
             return
         if not job.result:
             job.error = job.error or f"Hermes exited with code {code} and no answer. {stderr.strip()[-400:]}"
+
+    def _local_args(self, job: Job) -> list[str]:
+        """Name the local model too: Hermes's config may point at another backend by the time the task starts."""
+        if not job.model:
+            return []
+        return ["--provider", "custom", "--base-url", f"{self.ollama_url}/v1", "--model", job.model,
+                "--api-key", "ollama"]
 
     def _kill_overdue(self, job: Job, proc: subprocess.Popen) -> None:
         if proc.poll() is None:

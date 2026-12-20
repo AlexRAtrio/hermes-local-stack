@@ -22,6 +22,12 @@
     <button data-tab="guide">Guide</button>
     <button data-tab="logs">Logs</button>
   </nav>
+  <div id="backend" role="radiogroup" aria-label="Where Hermes runs" title="Where Hermes runs: new tasks and the next message of every chat">
+    <button role="radio" aria-checked="false" data-backend="local" disabled>Local</button>
+    <button role="radio" aria-checked="false" data-backend="blablador" disabled>Blablador</button>
+    <button role="radio" aria-checked="false" data-backend="anthropic" disabled>Anthropic</button>
+  </div>
+  <span id="spend" class="muted small" hidden></span>
 </header>
 
 <main>
@@ -29,18 +35,31 @@
 <section id="overview" class="tab active">
   <div class="grid" id="status-cards"><div class="card muted">Checking…</div></div>
   <div class="card">
-    <h2>Model in memory</h2>
+    <h2>Where Hermes runs</h2>
+    <p class="muted">The switch at the top applies to everything: Claude's delegated tasks, the Hermes tab, the chat and
+      <code>hermes</code> in a terminal. New tasks and the next message of any chat use it, old chats included; a task
+      that is already running finishes where it started. If a backend fails, nothing moves to another one by itself.</p>
+    <table class="kv">
+      <tr><th>Local</th><td>The Ollama model picked in the <b>Model</b> tab. Chats and files stay on the laptop; only web searches and page visits go out.</td></tr>
+      <tr><th>Blablador</th><td>Free research models at Forschungszentrum Jülich. Messages and pages are sent there. Not for
+        commercial work.</td></tr>
+      <tr><th>Anthropic</th><td>Claude through the API, paid from your API credit. Messages and pages are sent there.
+        <span id="spend-detail"></span></td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Local model in memory</h2>
     <p class="muted">The <b>Hermes Console</b> desktop icon shows this too: green H = loaded, gray H = not. Loaded, it answers right away and stays
       in memory (~7.4 GB, mostly on the GPU) until you unload it. Unloaded, tasks still work: the model loads on demand (~20 s)
       and leaves 5 minutes later.</p>
     <div class="row">
       <button id="btn-load" class="primary">Load and keep loaded</button>
-      <button id="btn-unload" class="danger" title="Cancels every delegated task, kills every Hermes agent loop, command, browser and terminal session in hermes-box (with their Blablador and Ollama calls), stops the console chat, then unloads every model">Stop everything and unload</button>
+      <button id="btn-unload" class="danger" title="Cancels every delegated task, kills every Hermes agent loop, command, browser and terminal session in hermes-box (with their model calls), stops the console chat, then unloads every model">Stop everything and unload</button>
       <span id="model-msg" class="muted"></span>
     </div>
     <p class="muted small"><b>Stop everything and unload</b> is the kill switch: it cancels queued and running delegated tasks,
       stops the console chat, kills every Hermes process in hermes-box (agent loops of tasks, chats, Webapp sessions and
-      cron runs, with their Blablador and Ollama calls, plus open <code>hermes</code> terminal sessions), starts Hermes's
+      cron runs, with their model calls, plus open <code>hermes</code> terminal sessions), starts Hermes's
       gateway again empty, and unloads every model from Ollama with keep-warm off. Scheduled cron jobs stay scheduled.</p>
     <div id="stop-result" hidden></div>
   </div>
@@ -73,20 +92,20 @@
       <div id="messages">
         <div class="empty">
           <h2>Talk to Hermes directly</h2>
-          <p>No Claude in between: this uses only your laptop's model. Hermes has the same tools as in
+          <p>This talks to Hermes on the backend selected at the top. Hermes has the same tools as in
             Claude's delegated tasks (web search, pages, a browser, and a Linux sandbox where it can run code),
             and none of your files or accounts.</p>
           <p class="muted">Each message runs a new Hermes turn that resumes the conversation, so replies take
             at least ~20 s, more with tools. Shift+Enter for a new line.</p>
-          <p class="muted">📎 Attach, paste or drop an image to ask about it. That needs a vision model
-            (qwen4u-vision) loaded in the Model tab.</p>
+          <p class="muted">📎 Attach, paste or drop an image to ask about it. That works on Anthropic, or on Local
+            with a vision model (qwen4u-vision) picked in the Model tab.</p>
         </div>
       </div>
       <div id="attach-preview" hidden></div>
       <form id="chat-form">
         <textarea id="chat-input" rows="3" placeholder="Ask Hermes… (Enter to send; paste or drop an image)"></textarea>
         <div class="col">
-          <button type="button" id="btn-attach" title="Attach an image (needs a vision model)">📎 Image</button>
+          <button type="button" id="btn-attach" title="Attach an image (Anthropic, or a local vision model)">📎 Image</button>
           <input type="file" id="attach-file" accept="image/png,image/jpeg,image/webp" hidden>
           <button type="submit" id="btn-send" class="primary">Send</button>
           <button type="button" id="btn-stop" hidden>Stop</button>
@@ -99,9 +118,9 @@
 <!-- ============================================================ model -->
 <section id="model" class="tab">
   <div class="card">
-    <h2>Which model is behind Hermes</h2>
-    <p class="muted">Switching changes it everywhere at once: Claude's delegated tasks, chat here,
-      <code>hermes</code> in a terminal, keep-warm and the desktop icon colour. Only models already downloaded in
+    <h2>Which model is behind Local</h2>
+    <p class="muted">This is what Hermes uses while the switch at the top is on <b>Local</b>, for tasks and
+      chats alike, and what keep-warm and the desktop icon follow. Only models already downloaded in
       Ollama are listed: to try another, <code>ollama pull &lt;name&gt;</code> in a terminal, then reload this page.
       Hermes needs tool calling and a 64K context; if a model is set up with less, the console creates a
       64K variant of it (same files, no extra disk).</p>
@@ -185,7 +204,7 @@
       <tr><th>Move files</th><td>In: <code>docker cp C:\path\file.txt hermes-box:/opt/data/workspace/</code><br>
         Out: <code>docker cp hermes-box:/opt/data/workspace/result.csv .\hermes-work\</code> (from the hermes-local-stack folder)</td></tr>
       <tr><th>Open this console</th><td><b>Hermes Console</b> on the desktop (green H = model loaded, gray = not) or in the Start menu.</td></tr>
-      <tr><th>Stop everything</th><td><b>Stop everything and unload</b> on the <b>Overview</b> tab: cancels all delegated tasks, kills every Hermes process in hermes-box (agent loops, Blablador and Ollama calls, commands, browsers, terminal sessions), unloads every model.</td></tr>
+      <tr><th>Stop everything</th><td><b>Stop everything and unload</b> on the <b>Overview</b> tab: cancels all delegated tasks, kills every Hermes process in hermes-box (agent loops and their model calls, commands, browsers, terminal sessions), unloads every model.</td></tr>
       <tr><th>Load / unload the model</th><td><b>Overview</b> tab, or
         <code>.\warm.ps1 on|off|status</code> in the delegate folder.</td></tr>
       <tr><th>From your Mac or phone</th><td>With Tailscale installed and signed in to the same account, open
@@ -196,7 +215,12 @@
   <div class="card">
     <h2>What you can change</h2>
     <table class="kv" id="change-table">
-      <tr><th>The model</th><td><b>Model</b> tab.</td></tr>
+      <tr><th>Where Hermes runs</th><td>The <b>Local / Blablador / Anthropic</b> switch at the top of every tab.</td></tr>
+      <tr><th>The local model</th><td><b>Model</b> tab.</td></tr>
+      <tr><th>Anthropic limits</th><td><code>ANTHROPIC_JOB_USD</code> (per task and per chat message, now $<span id="set-job-usd">…</span>) and
+        <code>ANTHROPIC_MONTH_USD</code> (now $<span id="set-month-usd">…</span>) in the delegate's <code>.env</code>, then
+        <code>docker compose up -d</code>. They work from list prices; the hard limit is the one on the workspace in the
+        Claude Console.</td></tr>
       <tr><th>Keep loaded or not</th><td><b>Overview</b> tab. Setting survives restarts.</td></tr>
       <tr><th>Tools Claude's tasks get</th><td><code>DELEGATE_TOOLSETS</code> in <code>docker-compose.yml</code>
         (now: <code id="set-toolsets">…</code>), then <code>docker compose up -d --build</code>. Removing

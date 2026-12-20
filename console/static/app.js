@@ -46,6 +46,52 @@ function show(tab) {
 }
 document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.tab)));
 
+// ------------------------------------------------------------------ backend toggle
+const BACKEND_ERRORS = {
+  no_credit: "Anthropic says the API credit is used up.",
+  invalid_key: "Anthropic refused the API key.",
+  month_limit: "This month's limit is reached: Anthropic calls are refused.",
+};
+const usd = (n) => "$" + Number(n || 0).toFixed(2);
+let switching = false;
+
+function showBackend(b) {
+  if (!b || switching) return;
+  document.querySelectorAll("#backend button").forEach((el) => {
+    const on = el.dataset.backend === b.backend, key = b.keys[el.dataset.backend];
+    el.setAttribute("aria-checked", on);
+    el.disabled = !key;
+    el.title = key ? b.models[el.dataset.backend] || "" : `No key yet: add ${el.dataset.backend.toUpperCase()}_API_KEY to the delegate's .env and run push-token.ps1`;
+  });
+  const a = b.anthropic, problem = BACKEND_ERRORS[a.last_error?.kind] || "";
+  $("#spend").hidden = !b.keys.anthropic || (b.backend !== "anthropic" && !a.usd);
+  $("#spend").textContent = `${usd(a.usd)} of ${usd(a.month_limit)} this month`;
+  $("#spend").title = problem || "Estimated from list prices; the Claude Console has the real bill";
+  $("#spend").classList.toggle("over", !!problem || a.usd >= 0.9 * a.month_limit);
+  $("#spend-detail").innerHTML = `About <b>${usd(a.usd)}</b> of ${usd(a.month_limit)} used in ${esc(a.month)}, at most
+    ${usd(a.job_limit)} per task or chat message.${problem ? ` <span class="err">${esc(problem)}</span>` : ""}`;
+}
+
+async function loadBackend() {
+  try { showBackend(await api("/api/backend")); }
+  catch { document.querySelectorAll("#backend button").forEach((el) => (el.disabled = true)); }
+}
+document.querySelectorAll("#backend button").forEach((el) => (el.onclick = async () => {
+  if (el.getAttribute("aria-checked") === "true" || switching) return;
+  switching = true;
+  document.querySelectorAll("#backend button").forEach((x) => (x.disabled = true));
+  let state;
+  try {
+    state = await api("/api/backend", { name: el.dataset.backend });
+    toast(state.message);
+  } catch (e) { toast(e.message, true); }
+  switching = false;
+  if (state) showBackend(state); else loadBackend();
+  if ($("#overview").classList.contains("active")) loadStatus();
+}));
+loadBackend();
+setInterval(() => { if (!document.hidden) loadBackend(); }, 15000);
+
 // ------------------------------------------------------------------ overview
 function card(title, value, detail, state) {
   return `<div class="card stat ${state || ""}"><div class="label">${esc(title)}</div>
@@ -64,7 +110,7 @@ async function loadStatus() {
   const c = s.container;
   const cards = [
     card("Hermes container", esc(c.state), c.started ? "since " + esc(c.started) : "Start Docker Desktop", c.state === "running" ? "ok" : "bad"),
-    card("Model", esc(s.hermes_model || s.delegate_model),
+    card("Local model", esc(s.hermes_model || s.delegate_model),
       s.model_loaded ? `loaded · ${loaded.find((m) => m.name.startsWith(s.delegate_model))?.gb ?? ""} GB · ${loaded.find((m) => m.name.startsWith(s.delegate_model))?.gpu_pct ?? 0}% on GPU`
         : "not loaded (loads on demand)", s.model_loaded ? "ok" : "idle"),
     card("Keep loaded", s.keep_warm ? "on" : "off", s.keep_warm ? "kept in RAM until you unload it" : "unloads 5 min after the last use", s.keep_warm ? "ok" : "idle"),
@@ -76,6 +122,9 @@ async function loadStatus() {
   ];
   if (s.hermes_model && s.hermes_model !== s.delegate_model)
     cards.push(card("Mismatch", "check", `Hermes uses ${esc(s.hermes_model)} but keep-warm uses ${esc(s.delegate_model)}: re-select the model in the Model tab.`, "bad"));
+  if (s.backend && s.backend.backend !== "local")
+    cards.splice(1, 0, card("Running on", s.backend.backend === "anthropic" ? "Anthropic" : "Blablador", esc(s.backend.models[s.backend.backend]), "ok"));
+  showBackend(s.backend);
   $("#status-cards").innerHTML = cards.join("");
   $("#btn-load").disabled = s.model_loaded && s.keep_warm;
 }
@@ -209,7 +258,7 @@ async function loadModels() {
 }
 
 async function switchModel(name, force) {
-  if (!force && !confirm(`Switch Hermes to ${name}?\n\nThis restarts the Hermes container and the Windows helper (a few seconds). Chats and settings are kept.`)) return;
+  if (!force && !confirm(`Use ${name} as the local model?\n\nThis restarts the Hermes container and the Windows helper (a few seconds). Chats and settings are kept.`)) return;
   $("#switch-log").innerHTML = `<p class="muted">Switching to ${esc(name)}…</p>`;
   document.querySelectorAll("[data-model]").forEach((b) => (b.disabled = true));
   try {
@@ -228,6 +277,8 @@ loaders.model = loadModels;
 loaders.guide = async () => {
   try {
     const s = await api("/api/settings");
+    const limits = (await api("/api/backend").catch(() => null))?.anthropic;
+    if (limits) { $("#set-job-usd").textContent = limits.job_limit; $("#set-month-usd").textContent = limits.month_limit; }
     $("#set-toolsets").textContent = s.toolsets;
     $("#set-budget").textContent = s.run_budget_s;
     $("#set-mem").textContent = s.mem_limit;

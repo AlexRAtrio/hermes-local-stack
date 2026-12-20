@@ -27,7 +27,9 @@ services:
       # Blablador backend (blablador_guard.py, on 127.0.0.1:11436 inside the container). The key is not passed
       # here: push-token.ps1 copies BLABLADOR_API_KEY from .env into this root-only file.
       BLABLADOR_KEY_FILE: /app/data/blablador_key
-      DELEGATE_DEFAULT_BACKEND: ${DELEGATE_DEFAULT_BACKEND:-auto}     # auto (Blablador, local fallback) | blablador | local
+      # Which backend everything uses is hermes-console's toggle (backends.py); this only says where it starts
+      # the first time: local | blablador | anthropic.
+      DELEGATE_DEFAULT_BACKEND: ${DELEGATE_DEFAULT_BACKEND:-local}
       BLABLADOR_MODEL: ${BLABLADOR_MODEL:-alias-code}
       BLABLADOR_MODELS: ${BLABLADOR_MODELS:-alias-code,alias-fast,alias-large}   # what the guard lets through (plus the fallbacks)
       # Stream watch: a model with no first token in BLABLADOR_FIRST_TOKEN_S (or a 5xx) hands the call to the
@@ -41,6 +43,15 @@ services:
       BLABLADOR_CONCURRENCY: ${BLABLADOR_CONCURRENCY:-2}
       BLABLADOR_MAX_TURNS: ${BLABLADOR_MAX_TURNS:-15}
       BLABLADOR_JOB_TOKENS: ${BLABLADOR_JOB_TOKENS:-0}                # optional per-task cap; 0 = none
+      # Anthropic backend (anthropic_guard.py, on 127.0.0.1:11437 inside the container): push-token.ps1 copies
+      # ANTHROPIC_API_KEY from .env into this root-only file. The two limits are in US dollars, worked out from
+      # each call's tokens; set a hard limit in the Claude Console too.
+      ANTHROPIC_KEY_FILE: /app/data/anthropic_key
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-5}
+      ANTHROPIC_JOB_USD: ${ANTHROPIC_JOB_USD:-3}                      # per delegated task, and per chat turn
+      ANTHROPIC_MONTH_USD: ${ANTHROPIC_MONTH_USD:-90}                 # per calendar month (UTC)
+      ANTHROPIC_CONCURRENCY: ${ANTHROPIC_CONCURRENCY:-2}
+      ANTHROPIC_MAX_TURNS: ${ANTHROPIC_MAX_TURNS:-20}
     # The Hermes Webapp (browser Hermes Desktop): box/webapp-start.sh keeps the gateway that serves it up,
     # then runs the normal box/entrypoint.sh. Remove this line and the 9120 port/volume lines to go back.
     entrypoint: ["/bin/sh", "/app/box/webapp-start.sh"]

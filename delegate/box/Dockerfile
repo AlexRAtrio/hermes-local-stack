@@ -13,10 +13,12 @@ COPY box/requirements.txt /app/requirements.txt
 RUN /usr/local/bin/python3 -m venv /app/.venv && \
     /app/.venv/bin/pip install --no-cache-dir -r /app/requirements.txt
 
-COPY jobs.py server.py usage.py blablador_guard.py /app/
+COPY jobs.py server.py usage.py backends.py blablador_guard.py anthropic_guard.py /app/
 COPY --chmod=0755 box/entrypoint.sh box/firewall.sh /app/box/
 # Root-only: Hermes (uid 10000) can't read the server's code, task history or results.
 RUN chmod 0700 /app
+# Hermes plugin: open and old chats follow the backend selected in hermes-console (root-owned, like Hermes itself).
+COPY box/follow-backend /opt/hermes/plugins/follow-backend
 
 ENV DELEGATE_HOST=0.0.0.0 \
     DELEGATE_TOKEN_FILE=/app/data/token \

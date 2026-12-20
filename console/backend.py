@@ -113,6 +113,44 @@ def same_model(a: str, b: str) -> bool:
     return norm(a) == norm(b)
 
 
+# ------------------------------------------------------------------ the backend toggle (delegate/backends.py)
+
+BACKEND_NAMES = {"local": "Local", "blablador": "Blablador", "anthropic": "Anthropic"}
+
+
+def backend_tool(*args: str) -> dict:
+    """Run backends.py in hermes-box (as root: the selection is out of Hermes's reach); returns its status."""
+    out = dexec("/app/.venv/bin/python", "/app/backends.py", *args, user="root", timeout=90)
+    try:
+        return json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        raise Error("unexpected answer from backends.py: " + out[-300:])
+
+
+def backend_status() -> dict:
+    """{"backend", "keys", "models", "anthropic": {"usd", "month_limit", "job_limit", "last_error", ...}}"""
+    return backend_tool("status")
+
+
+def set_backend(name: str) -> dict:
+    """Select where everything runs: new delegated tasks, and every chat from its next message."""
+    if name not in BACKEND_NAMES:
+        raise Error("pick local, blablador or anthropic")
+    out = backend_tool("set", name)
+    message = f"{BACKEND_NAMES[name]} is on ({out['models'].get(name) or '?'}): new tasks and the next message of any chat use it."
+    if name == "local":
+        message += " The model loads on demand (about 20 s) unless it's loaded."
+    else:     # give the laptop its memory back
+        try:
+            _write_warm(False)
+            if ollama("/api/ps").get("models"):
+                unload_model()
+                message += " The local model was unloaded."
+        except Error:
+            pass      # Ollama isn't running: nothing loaded
+    return out | {"message": message}
+
+
 # ------------------------------------------------------------------ status
 
 def warm_enabled() -> bool:
@@ -146,7 +184,8 @@ def status() -> dict:
         out["helper"] = False
     if out["container"]["state"] == "running":
         try:
-            out["hermes_model"] = hermes_model()
+            out["backend"] = backend_status()
+            out["hermes_model"] = out["backend"]["models"]["local"]
         except Error as e:
             out["hermes_model_error"] = str(e)
     out["funnel"] = funnel()
@@ -316,7 +355,7 @@ def _quiet(fn, *args):
 def models() -> list[dict]:
     current = ""
     try:
-        current = hermes_model()
+        current = backend_status()["models"]["local"]
     except Error:
         pass
     out = []
@@ -353,7 +392,7 @@ def running_task() -> bool:
 
 
 def switch_model(name: str, force: bool = False) -> list[str]:
-    """Point Hermes (delegated tasks, chat, interactive sessions) and the Windows helper at another model."""
+    """Change the Ollama model behind the Local backend, for Hermes and the Windows helper."""
     steps: list[str] = []
     info = next((m for m in models() if m["name"] == name), None)
     if info is None:
@@ -372,13 +411,13 @@ def switch_model(name: str, force: bool = False) -> list[str]:
                                "stream": False}, timeout=120)
         steps.append(f"Created {target}: {name} with a {MIN_CTX // 1024}K context (no extra download or disk).")
     old = delegate_model()
-    dexec("hermes", "config", "set", "model.default", target, timeout=60)
-    steps.append(f"Hermes config: model.default = {target}.")
     # "native": images go to the model itself (attachments, browser screenshots). A text-only model stays on
     # "auto", which never sends it an image.
     mode = "native" if info["vision"] else "auto"
-    dexec("hermes", "config", "set", "agent.image_input_mode", mode, timeout=60)
-    steps.append(f"Hermes config: agent.image_input_mode = {mode} ("
+    selected = backend_tool("local-model", target, mode)["backend"]
+    steps.append(f"The Local backend uses {target}."
+                 + ("" if selected == "local" else f" {BACKEND_NAMES[selected]} stays selected for now."))
+    steps.append(f"Images: {mode} ("
                  + ("the model sees attached images itself)." if info["vision"] else "the model can't see images).")
                  )
     set_env_value("DELEGATE_MODEL", target)
@@ -391,8 +430,7 @@ def switch_model(name: str, force: bool = False) -> list[str]:
     p = run(["docker", "restart", CONTAINER], timeout=90)
     if p.returncode != 0:
         raise Error("docker restart failed: " + p.stderr.strip()[-300:])
-    steps.append("Restarted hermes-box, so Claude's connector instructions name the new model "
-                 "(Claude sees it in new conversations).")
+    steps.append("Restarted hermes-box.")
     if warm_enabled():
         steps.append("Keep-warm is on: the new model loads within a minute.")
     return steps
@@ -751,7 +789,13 @@ class ChatRunner:
 
     def vision_model(self) -> str:
         """The model Hermes uses, if it can see images; raises Error otherwise."""
-        current = hermes_model()
+        chosen = backend_status()
+        current = chosen["models"][chosen["backend"]]
+        if chosen["backend"] == "anthropic":
+            return current
+        if chosen["backend"] == "blablador":
+            raise Error("Images don't work on Blablador here. Switch to Anthropic, or to Local with a vision model, "
+                        "then send the image again.")
         if "vision" not in (ollama("/api/show", {"model": current}).get("capabilities") or []):
             raise Error(f"{current} can't see images. Load a vision model (qwen4u-vision) in the Model tab, "
                         "then send the image again.")

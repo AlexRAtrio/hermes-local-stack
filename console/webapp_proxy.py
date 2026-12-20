@@ -30,7 +30,7 @@ _HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
         "transfer-encoding", "upgrade", "host", "x-forwarded-prefix", "x-forwarded-host", "x-forwarded-proto",
         "x-forwarded-for", "tailscale-user-login", "tailscale-user-name", "tailscale-user-profile-pic",
         "x-console-key"}
-_RESP_DROP = {"connection", "keep-alive", "transfer-encoding", "x-frame-options", "content-length"}
+_RESP_DROP = {"connection", "keep-alive", "transfer-encoding", "x-frame-options"}
 
 
 def is_webapp_path(path: str) -> bool:

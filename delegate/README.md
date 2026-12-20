@@ -2,8 +2,8 @@
 
 An MCP server that lets Claude (on your phone, another computer, claude.ai) hand self-contained
 **research and small scripting tasks** to [Hermes Agent](https://github.com/NousResearch/hermes-agent)
-running on this laptop, either on a free research model service, Blablador (see "Blablador backend"), or on a
-local model (Qwen3.5 9B on Ollama; see "The model" below). The goal is to save Claude
+running on this laptop, on a local model (Qwen3.5 9B on Ollama; see "The model" below), on a free research model
+service, Blablador, or on Claude through the Anthropic API (see "Where Hermes runs"). The goal is to save Claude
 usage: Claude spends tokens on a short brief and the final answer instead of on every search and page read.
 
 Part of [hermes-local-stack](../README.md). For a status page, model switching,
@@ -22,6 +22,8 @@ Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
   |   as user "hermes" (no capabilities), home = Docker volume hermes-data                   |
   | blablador-guard 127.0.0.1:11436 (in the server process; holds the Blablador key)        |
   |   --> https://api.blablador.fz-juelich.de  (chat completions + model list only)          |
+  | anthropic-guard 127.0.0.1:11437 (same; holds the Anthropic key and the spending limits) |
+  |   --> https://api.anthropic.com  (messages + token counting only)                        |
   | egress firewall: internet yes; home network, Tailscale devices, other laptop ports no    |
   -------------------------------------------------------------------------------------------
         | only door to the laptop: host.docker.internal:11435
@@ -35,7 +37,7 @@ Claude (any device) --HTTPS + token--> Tailscale Funnel --> 127.0.0.1:8765
 
 | tool | what it does |
 |---|---|
-| `delegate_task(task, wait_seconds=50, max_chars=8000, backend="auto")` | Queue a task; returns the answer if it finishes within the wait, else a `task_id`. `backend`: `auto` (Blablador, local fallback), `blablador` or `local` |
+| `delegate_task(task, wait_seconds=50, max_chars=8000)` | Queue a task on the selected backend; returns the answer if it finishes within the wait, else a `task_id`. Claude can't choose the backend |
 | `get_task_result(task_id, wait_seconds=50)` | Wait up to 55 s more and return the status or the answer |
 | `list_tasks(limit=10)` | Recent tasks, their status, backend and model |
 | `cancel_task(task_id)` | Stop a queued or running task |
@@ -261,35 +263,80 @@ Why this model (tested 4–5 Dec 2026; numbers in the [lab README](../lab/README
   was trained for its own 2-tool harness, not a general agent. Removed.
 - **Qwen 4 35B-A3B 2-bit, Hermes 4 14B, Devstral Small 2**: tried earlier and removed (too big or too slow).
 
+## Where Hermes runs
+
+One switch, **Local / Blablador / Anthropic** at the top of the [console](../console), decides which model is
+behind Hermes for everything: delegated tasks, the Hermes tab (Webapp), the console chat and `hermes` in a
+terminal. Only you change it; Claude has no parameter for it and is told so.
+
+- A switch applies to new tasks and to the next message of every chat, old ones included. A task keeps the backend
+  it was queued on.
+- **Nothing falls back.** If the selected backend can't take a task, the task fails with the reason
+  (`missing_key`, `invalid_key`, `unreachable`, `server_error`, `throttled`, `no_credit`, `month_limit`,
+  `job_limit`...) and you switch by hand.
+- There is one queue per backend: local runs one task at a time (one GPU), the other two `*_CONCURRENCY` at once.
+- Results, `get_task_result` and `list_tasks` show `backend` and `model`, and `cost_usd` for Anthropic.
+
+How it works ([backends.py](backends.py)): the selection is in `/app/data/backend.json`, which Hermes can't reach.
+Selecting a backend rewrites the `model` block of Hermes's `config.yaml` (and puts the local block back exactly when
+you return to Local). Delegated tasks name their backend on the command line instead. Hermes normally freezes a
+chat's model when the chat starts; the small plugin [box/follow-backend](box/follow-backend) makes chats read it
+again at every message. So a model picked inside a chat with `/model` doesn't last: use the switch.
+
+```powershell
+docker exec -u root hermes-box /app/.venv/bin/python /app/backends.py status          # or: set local|blablador|anthropic
+```
+
+`DELEGATE_DEFAULT_BACKEND` (default `local`) only says where the switch starts the first time.
+
+## Anthropic backend
+
+Claude through the Messages API, by default `claude-sonnet-5-5` ($2 per million input tokens, $10 output, $0.10
+cached input; Dec 2026). Claude Max includes $100 of API credit per billing cycle, claimed in claude.ai under
+Settings > Billing; unused credit doesn't roll over.
+
+**anthropic-guard** ([anthropic_guard.py](anthropic_guard.py)) runs next to blablador-guard on `127.0.0.1:11437` and
+is the only holder of the key (`/app/data/anthropic_key`, root-only). It forwards `POST /v1/messages` and
+`count_tokens`, only for `ANTHROPIC_MODEL`, and only for running Anthropic tasks or, while Anthropic is selected, for
+chats. It works out what each call cost from the tokens the API reports and enforces two limits:
+
+| setting | default | |
+|---|---|---|
+| `ANTHROPIC_JOB_USD` | `3` | per delegated task, and per chat turn (your message and everything Hermes does to answer it) |
+| `ANTHROPIC_MONTH_USD` | `90` | per calendar month (UTC), kept in `/app/data/anthropic_spend.json` |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | a model without a known price is refused |
+| `ANTHROPIC_CONCURRENCY` / `ANTHROPIC_MAX_TURNS` | `2` / `20` | tasks at once / tool-calling turns per task |
+
+Before each call it lowers `max_tokens` to what the remaining budget can pay for, and refuses the call when too little
+is left. These are estimates from list prices and the month isn't your billing cycle, so also set a **hard limit** in the
+Claude Console: create the key in a workspace of its own and give that workspace a monthly spend limit.
+
+**Key setup.** Put the key in `.env` as `ANTHROPIC_API_KEY=...` and run `.\push-token.ps1`. `/health` then reports
+`anthropic`: `ok`, `missing_key`, `invalid_key` or `unreachable` (a free call).
+
+**Measured on 20 Dec 2026** (Sonnet): a one-search research task took 9 s and $0.035; a first short chat message about
+$0.02 and the next ones $0.001 to $0.002, since the prompt is cached for five minutes; a chat message with an image
+$0.02. Picking up an old chat re-reads all of it once: $0.12 for a 46K-token one.
+
+**Privacy.** While Anthropic is selected, briefs, chat messages and the pages Hermes reads are sent to Anthropic.
+
 ## Blablador backend
 
 [Helmholtz Blablador](https://helmholtz-blablador.fz-juelich.de) is the large language model service of the
 Jülich Supercomputing Centre (JSC) at Forschungszentrum Jülich, a member of the Helmholtz Association. It is
 free for academic use and OpenAI-compatible (credits and terms below). Hermes can use it instead of the laptop's
-model: the same `hermes chat` run, plus `--provider custom --base-url http://127.0.0.1:11436/job/<id>/v1
---model <BLABLADOR_MODEL>` and a dummy API key. Hermes's `config.yaml` is not touched. It is much faster than
-the local 9B and keeps the GPU (and the laptop) free.
+model. Tasks are the same `hermes chat` run, plus `--provider custom --base-url
+http://127.0.0.1:11436/job/<id>/v1 --model <BLABLADOR_MODEL>` and a dummy API key; chats go through
+`/chat/v1`. It is much faster than the local 9B and keeps the GPU (and the laptop) free.
 
-**What it changes for a task.** `delegate_task(..., backend=...)`:
-
-| backend | runs on | if Blablador can't take it |
-|---|---|---|
-| `auto` (default) | Blablador | goes back on the local queue; the result says `fallback: "<reason>"` |
-| `blablador` | Blablador | fails with the reason |
-| `local` | the laptop's model | – |
-
-Fallback reasons: `missing_key`, `invalid_key`, `unreachable`, `server_error` (5xx), `throttled` (still 429
-after waiting ~60 s). It only happens before Blablador produced any output for the task. Results,
-`get_task_result` and `list_tasks` show `backend` and `model`. There are two queues: local runs one task
-at a time as before (one GPU), Blablador up to `BLABLADOR_CONCURRENCY` at once, so both can run side by side.
 Blablador answers are tidied: narrow and no-break spaces (U+202F, U+00A0) become spaces, U+2011 becomes `-`,
 and `【3】` becomes `[3]` (other `【…】` become plain text).
 
 **blablador-guard** ([blablador_guard.py](blablador_guard.py)) runs inside the delegate server (root, in
 hermes-box) on `127.0.0.1:11436`. It is the only holder of the key, read from `/app/data/blablador_key`
 (mode 600, in the root-only `/app/data`): Hermes can reach the guard but can't read the key. It forwards
-only `POST /v1/chat/completions` and `GET /v1/models`, only for the task ids it is running right now (so
-interactive Hermes sessions can't spend the key) and only for the models in `BLABLADOR_MODELS`. It adds the
+only `POST /v1/chat/completions` and `GET /v1/models`, only for the task ids it is running right now (and for
+chats while Blablador is selected) and only for the models in `BLABLADOR_MODELS`. It adds the
 real `Authorization` header, streams responses, waits and retries on 429 (`Retry-After`, up to ~60 s per
 request) and counts tokens per task (no cap unless `BLABLADOR_JOB_TOKENS` is set). Blablador runs also get
 `--max-turns 15` (`BLABLADOR_MAX_TURNS`) and the usual `DELEGATE_RUN_BUDGET_S`. Error bodies are scrubbed
@@ -326,7 +373,6 @@ key into the container's key file (and skips quietly if there is none) and resta
 
 | setting | default | |
 |---|---|---|
-| `DELEGATE_DEFAULT_BACKEND` | `auto` | what `backend="auto"` means: `auto`, `blablador` or `local` |
 | `BLABLADOR_MODEL` | `alias-code` | the model Blablador tasks use (named in Claude's instructions); `alias-code` serves `qwen4-35b` since 18 Dec 2026 |
 | `BLABLADOR_MODELS` | `alias-code,alias-fast,alias-large` | what the guard lets through |
 | `BLABLADOR_CONCURRENCY` | `2` | Blablador tasks at once |
@@ -342,9 +388,8 @@ key into the container's key file (and skips quietly if there is none) and resta
 **Privacy and terms.** A Blablador task sends the brief, and the pages Hermes reads, to Forschungszentrum
 Jülich in Germany. Blablador is a research service, **not a commercial service** and has no SLA: academic use
 is free, and commercial use needs permission from Forschungszentrum Jülich. Its docs say the default frontend
-does not log conversations and that only operational counters are recorded. Claude's instructions tell it to
-use `backend="local"` when you say a task must stay on the laptop or the brief contains private or
-confidential data.
+does not log conversations and that only operational counters are recorded. Claude's instructions tell it
+to put nothing private or confidential in a brief unless you say it's fine or that the switch is on Local.
 
 **Benchmark** (14 Dec 2026). Two web-research tasks, each run once per model through `hermes chat --oneshot -t
 web --max-turns 30` straight against Blablador, one run at a time, 4-minute cap. Task A: current Ollama and
@@ -375,7 +420,7 @@ the numbers may. Aliases change without notice, so re-check
 `GET /v1/models` (Blablador's docs say not to hardcode experimental aliases).
 
 **Usage.** `usage.py` and the console's Savings tab split tasks by backend (tasks from before count as
-local) and show the Blablador tokens the guard counted.
+local) and show the tokens the guards counted, with the cost for Anthropic.
 
 **Credits.** Blablador is built and run by the AI@JSC team (Simulation and Data Lab Applied Machine
 Learning) at the Jülich Supercomputing Centre, Forschungszentrum Jülich. This project only calls its public

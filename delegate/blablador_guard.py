@@ -2,10 +2,12 @@
 
 Runs inside the delegate server process (root, in hermes-box) on 127.0.0.1:11436. Hermes runs as an
 unprivileged user and is started with  --provider custom --base-url http://127.0.0.1:11436/job/<id>/v1
-and a dummy API key. The guard:
+and a dummy API key; chats (Webapp, console, terminal) use /chat/v1 instead, which is open only while
+hermes-console's toggle is on Blablador. The guard:
 
   - forwards only POST /v1/chat/completions and GET /v1/models to Blablador (Helmholtz/FZ Juelich),
-  - only for jobs the delegate is running right now (the <id> in the path), and only for allowlisted models,
+  - only for jobs the delegate is running right now (the <id> in the path) or chats while Blablador is
+    selected, and only for allowlisted models,
   - replaces whatever Authorization Hermes sent with the real key, read from a root-only file,
   - streams responses through unbuffered,
   - waits and retries on 429 (Retry-After), up to about a minute per request,
@@ -40,7 +42,8 @@ log = logging.getLogger("delegate.blablador")
 HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "authorization",
               "proxy-authorization", "proxy-authenticate", "host", "content-length", "accept-encoding"}
 MAX_BODY = 32 * 1024 * 1024
-JOB_PATH = re.compile(r"^/job/([0-9a-f]{6,32})(/v1/.*)$")
+JOB_PATH = re.compile(r"^/(?:job/([0-9a-f]{6,32})|(chat))(/v1/.*)$")
+CHAT = "chat"              # the id that stands for everything that isn't a delegated task
 
 
 def normalise(text: str) -> str:
@@ -98,7 +101,8 @@ class BlabladorGuard:
                  models: str = "alias-code,alias-fast,alias-large", port: int = 11436,
                  job_token_cap: int = 0, max_throttle_wait_s: float = 60, timeout_s: float = 900,
                  key: str = "", fallbacks: str = "alias-code,alias-mistral-large,alias-huge",
-                 first_token_s: float = 20, stall_s: float = 60, min_tps: float = 5, demote_s: float = 600):
+                 first_token_s: float = 20, stall_s: float = 60, min_tps: float = 5, demote_s: float = 600,
+                 chat_allowed=lambda: False):
         self.key_file = Path(key_file) if key_file else None
         self._fallback_key = key            # Windows/no-container use: the key from the environment
         u = urlsplit(upstream)
@@ -109,6 +113,8 @@ class BlabladorGuard:
         self.first_token_s, self.stall_s, self.min_tps, self.demote_s = first_token_s, stall_s, min_tps, demote_s
         self._demoted: dict[str, tuple[float, str]] = {}   # model -> (until, why)
         self.port = port
+        self.chat_allowed = chat_allowed
+        self._chat = JobStats()
         self.job_token_cap = job_token_cap
         self.max_throttle_wait_s = max_throttle_wait_s
         self.timeout_s = timeout_s
@@ -165,7 +171,7 @@ class BlabladorGuard:
             return self._jobs.pop(job_id, None) or JobStats()
 
     def stats(self, job_id: str) -> JobStats | None:
-        return self._jobs.get(job_id)
+        return self._chat if job_id == CHAT else self._jobs.get(job_id)
 
     # ------------------------------------------------------------ model choice
 
@@ -209,9 +215,12 @@ class BlabladorGuard:
         """(refusal or None, job_id, upstream path)."""
         m = JOB_PATH.match(urlsplit(path).path)
         if not m:
-            return "only /job/<id>/v1/... paths", "", ""
-        job_id, sub = m.group(1), m.group(2).rstrip("/")
-        if job_id not in self._jobs:
+            return "only /job/<id>/v1/... and /chat/v1/... paths", "", ""
+        job_id, sub = m.group(1) or CHAT, m.group(3).rstrip("/")
+        if job_id == CHAT:
+            if not self.chat_allowed():
+                return "the Blablador backend isn't selected in hermes-console", job_id, ""
+        elif job_id not in self._jobs:
             return "no delegated Blablador task is running with that id", job_id, ""
         if (method, sub) not in (("POST", "/v1/chat/completions"), ("GET", "/v1/models")):
             return f"{method} {sub} is not allowed", job_id, ""
@@ -299,7 +308,7 @@ def make_handler(guard: BlabladorGuard):
             if not guard.key():
                 stats.last_error = "missing_key"
                 return self._reply(503, "no Blablador key is set up")
-            if guard.job_token_cap and stats.prompt_tokens + stats.completion_tokens >= guard.job_token_cap:
+            if guard.job_token_cap and job_id != CHAT and stats.prompt_tokens + stats.completion_tokens >= guard.job_token_cap:
                 stats.last_error = "token_cap"
                 return self._reply(400, f"this task used its Blablador budget of {guard.job_token_cap} tokens: "
                                         "stop and answer with what you have")
@@ -542,8 +551,9 @@ def _count(stats: JobStats, data: bytes, streaming: bool) -> None:
         stats.completion_tokens += len(data) // 4
 
 
-def from_env(env=os.environ) -> BlabladorGuard:
+def from_env(env=os.environ, chat_allowed=lambda: False) -> BlabladorGuard:
     return BlabladorGuard(
+        chat_allowed=chat_allowed,
         key_file=env.get("BLABLADOR_KEY_FILE") or None,
         upstream=env.get("BLABLADOR_URL", "https://api.blablador.fz-juelich.de"),
         models=env.get("BLABLADOR_MODELS", "alias-code,alias-fast,alias-large"),

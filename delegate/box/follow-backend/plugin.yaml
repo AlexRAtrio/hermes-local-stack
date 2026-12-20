@@ -1,0 +1,4 @@
+name: follow-backend
+version: 1.0.0
+description: "Every chat uses the model and provider config.yaml has now, not the ones it was created with, so hermes-console's backend toggle applies to open and old chats too."
+author: hermes-local-stack

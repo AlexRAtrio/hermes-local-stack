@@ -1,8 +1,7 @@
 """Talk to the running server like claude.ai does: list tools, optionally run a task.
 
     .venv\\Scripts\\python.exe check.py                       # local, list tools
-    .venv\\Scripts\\python.exe check.py --task "..."          # run a task and poll until done
-    .venv\\Scripts\\python.exe check.py --task "..." --backend local   # auto (default) | blablador | local
+    .venv\\Scripts\\python.exe check.py --task "..."          # run a task (on the backend selected in hermes-console) and poll
     .venv\\Scripts\\python.exe check.py --url https://<name>.ts.net/mcp
 """
 import argparse
@@ -32,7 +31,7 @@ def payload(result):
     return json.loads(result.content[0].text) if result.content else {}
 
 
-async def main(url: str, task: str | None, backend: str) -> None:
+async def main(url: str, task: str | None) -> None:
     client = create_mcp_http_client(headers={"Authorization": f"Bearer {os.environ['DELEGATE_TOKEN']}"})
     async with client, streamable_http_client(url, http_client=client) as streams:
         read, write, *_ = streams
@@ -44,7 +43,7 @@ async def main(url: str, task: str | None, backend: str) -> None:
             if not task:
                 return
             t0 = time.time()
-            out = payload(await session.call_tool("delegate_task", {"task": task, "backend": backend}))
+            out = payload(await session.call_tool("delegate_task", {"task": task}))
             while out.get("status") in ("queued", "running"):
                 print(f"  {time.time() - t0:5.0f}s {out['status']} {out.get('progress', '')}")
                 out = payload(await session.call_tool("get_task_result", {"task_id": out["task_id"]}))
@@ -55,6 +54,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--url", default=f"http://127.0.0.1:{os.environ.get('DELEGATE_PORT', '8765')}/mcp")
     p.add_argument("--task")
-    p.add_argument("--backend", default="auto", choices=["auto", "blablador", "local"])
     args = p.parse_args()
-    asyncio.run(main(args.url, args.task, args.backend))
+    asyncio.run(main(args.url, args.task))

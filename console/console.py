@@ -86,6 +86,8 @@ chat = backend.ChatRunner(store)
 def api_get(path: str, q: dict):
     if path == "/api/status":
         return backend.status()
+    if path == "/api/backend":
+        return backend.backend_status()
     if path == "/api/models":
         return backend.models()
     if path == "/api/usage":
@@ -109,6 +111,8 @@ def api_post(path: str, body: dict, remote: bool = False):
         return {"message": backend.unload_model()}
     if path == "/api/stop-everything":
         return {"steps": backend.stop_everything(chat)}
+    if path == "/api/backend":
+        return backend.set_backend(str(body.get("name", "")))
     if path == "/api/model/switch":
         return {"steps": backend.switch_model(str(body.get("name", "")), bool(body.get("force")))}
     if path == "/api/terminal":
@@ -301,6 +305,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
+class Server(ThreadingHTTPServer):
+    """The Webapp loads ~150 files at once. Python's default queue of 5 waiting connections makes Windows refuse most
+    of them, which Tailscale Serve turns into 502s (a phone then shows "Hermes failed to load")."""
+    request_queue_size = 512
+    daemon_threads = True
+
+
 def running() -> bool:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/ping", timeout=2) as r:
@@ -332,8 +343,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
                         handlers=[logging.FileHandler(ROOT / "data" / "console.log", encoding="utf-8"),
                                   logging.StreamHandler()])
-    httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    httpd.daemon_threads = True
+    httpd = Server(("127.0.0.1", PORT), Handler)
     log.info("hermes-console on http://127.0.0.1:%d/ (hermes-delegate: %s)", PORT, backend.DELEGATE_DIR)
     if OWNER:
         log.info("remote via Tailscale Serve: https://%s/ for %s's devices", max(REMOTE_HOSTS, key=len), OWNER)

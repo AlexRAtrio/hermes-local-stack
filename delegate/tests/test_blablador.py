@@ -156,10 +156,13 @@ def runner(tmp_path, guard, monkeypatch):
     local.write_text(LOCAL_HERMES, encoding="utf-8")
     bb.write_text(BLABLADOR_HERMES, encoding="utf-8")
 
-    def command(prompt, extra):
-        return [sys.executable, str(bb if extra else local), str(prompt), *extra]
-    r = JobRunner(tmp_path, "unused", "unused", command=command, guard=guard, local_model=lambda: "qwen-local",
-                  blablador_model="alias-code", blablador_concurrency=2)
+    def command(prompt, extra, backend):
+        return [sys.executable, str(bb if backend == "blablador" else local), str(prompt), *extra]
+    chosen = ["blablador"]
+    r = JobRunner(tmp_path, "unused", "unused", command=command, guards={"blablador": guard},
+                  selected=lambda: chosen[0], local_model=lambda: "qwen-local",
+                  remote_models={"blablador": "alias-code"}, concurrency={"blablador": 2})
+    r.chosen = chosen       # what the console's toggle says
     monkeypatch.setattr(r, "_ollama_up", lambda: True)
     return r
 
@@ -186,10 +189,10 @@ def test_normalise():
     assert normalise("see 【3】 and 【4†L10-L12】 or 【source: FZJ】") == "see [3] and [4] or source: FZJ"
 
 
-def test_auto_runs_on_blablador_with_the_real_key_and_normalised_answer(runner, guard):
+def test_runs_on_blablador_with_the_real_key_and_normalised_answer(runner, guard):
     job = wait_for(runner.submit("find the price"))
     assert job.status == "done", job.error
-    assert (job.requested_backend, job.backend, job.model, job.fallback) == ("auto", "blablador", "alias-code", "")
+    assert (job.backend, job.model, job.fallback) == ("blablador", "alias-code", "")
     assert job.result == "Price: 42 EUR, non-stop [1] https://example.org\nGaps: none"
     assert job.backend_tokens == {"input": 1000, "output": 50, "total": 1050, "requests": 1}
     assert FakeBlablador.seen_auth == [f"Bearer {KEY}"]          # dummy key replaced by the real one
@@ -197,46 +200,47 @@ def test_auto_runs_on_blablador_with_the_real_key_and_normalised_answer(runner, 
 
 
 def test_local_backend_skips_blablador(runner):
-    job = wait_for(runner.submit("find the price", backend="local"))
+    runner.chosen[0] = "local"
+    job = wait_for(runner.submit("find the price"))
     assert (job.status, job.backend, job.model, job.result) == ("done", "local", "qwen-local",
                                                                 "local answer https://example.com")
     assert FakeBlablador.seen_auth == []
+    runner.chosen[0] = "openai"
     with pytest.raises(ValueError):
-        runner.submit("x", backend="openai")
+        runner.submit("x")
 
 
 @pytest.mark.parametrize("word,reason", [("DOWN", "server_error"), ("THROTTLE", "throttled")])
-def test_auto_falls_back_to_local(runner, word, reason):
+def test_a_failing_backend_fails_the_task(runner, word, reason):
     job = wait_for(runner.submit(f"find the price {word}"))
-    assert (job.status, job.backend, job.model, job.fallback) == ("done", "local", "qwen-local", reason)
-    assert job.result == "local answer https://example.com" and not job.error
+    assert (job.status, job.backend, job.result) == ("failed", "blablador", "")
+    assert reason in job.error and "no automatic fallback" in job.error
 
 
-def test_blablador_backend_fails_instead_of_falling_back(runner):
-    job = wait_for(runner.submit("find the price DOWN", backend="blablador"))
-    assert job.status == "failed" and job.backend == "blablador" and "server_error" in job.error
-
-
-def test_unreachable_and_missing_key_fall_back(runner, guard, tmp_path):
+def test_unreachable_and_missing_key_fail(runner, guard, tmp_path):
     guard.port_upstream, guard._health = 1, (0.0, "")            # nothing listens there
     job = wait_for(runner.submit("find the price"))
-    assert (job.status, job.backend, job.fallback) == ("done", "local", "unreachable")
+    assert job.status == "failed" and "unreachable" in job.error
     guard.key_file.write_text("", encoding="utf-8")
     job = runner.submit("find the price")
-    assert (job.backend, job.fallback) == ("local", "missing_key")
-    assert wait_for(job).status == "done"
-    assert runner.submit("x", backend="blablador").status == "failed"
+    assert job.status == "failed" and "missing_key" in job.error
 
 
-def test_invalid_key_falls_back_and_never_leaks(runner, guard, tmp_path, caplog):
+def test_invalid_key_never_leaks(runner, guard, tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     job = wait_for(runner.submit("find the price BADKEY"))
-    assert (job.backend, job.fallback, job.status) == ("local", "invalid_key", "done")
-    job2 = wait_for(runner.submit("find the price BADKEY", backend="blablador"))
-    assert job2.status == "failed"
+    assert job.status == "failed" and "invalid_key" in job.error
     files = "".join(f.read_text(encoding="utf-8") for f in (tmp_path / "jobs").glob("*"))
-    assert KEY not in files and KEY not in caplog.text
-    assert KEY not in json.dumps(job.__dict__) + json.dumps(job2.__dict__)
+    assert KEY not in files and KEY not in caplog.text and KEY not in json.dumps(job.__dict__)
+
+
+def test_chat_path_is_open_only_while_blablador_is_selected(guard):
+    url = f"http://127.0.0.1:{guard.port}/chat/v1/chat/completions"
+    body = {"model": "alias-code", "stream": True, "messages": [{"role": "user", "content": "hi"}]}
+    assert call(url, "POST", body)[0] == 403
+    guard.chat_allowed = lambda: True
+    guard.job_token_cap = 500                                     # a cap is per task, not for chats
+    assert call(url, "POST", body)[0] == 200 and call(url, "POST", body)[0] == 200
 
 
 def test_guard_refusals(guard):
@@ -285,7 +289,8 @@ def test_token_cap_stops_a_runaway_task(runner, guard):
 def test_two_queues_run_side_by_side(runner):
     a = runner.submit("SLOWB one")
     b = runner.submit("SLOWB two")
-    c = runner.submit("SLOWL local", backend="local")
+    runner.chosen[0] = "local"
+    c = runner.submit("SLOWL local")
     t0 = time.time()
     for j in (a, b, c):
         assert wait_for(j).status == "done", j.error
@@ -299,7 +304,7 @@ def test_server_view_shows_backend(runner, monkeypatch):
     import server
     job = wait_for(runner.submit("find the price DOWN"))
     view = server._view(job, 8000)
-    assert (view["backend"], view["model"], view["fallback"]) == ("local", "qwen-local", "server_error")
+    assert view["backend"] == "blablador" and view["model"].startswith("alias-code") and "server_error" in view["error"]
 
 
 def test_usage_splits_by_backend():
@@ -315,15 +320,6 @@ def test_usage_splits_by_backend():
                                "fallbacks": 0, "blablador_tokens": 900}
     assert by["local"]["tasks"] == 2 and by["local"]["fallbacks"] == 1      # tasks from before count as local
     assert [r["backend"] for r in out["recent"]] == ["local", "local", "blablador"]
-
-
-def test_backend_rule_follows_the_default_backend():
-    import server
-    assert "falls back to local" in server.backend_rule("auto")
-    rule = server.backend_rule("blablador")
-    assert "no local fallback" in rule and "falls back to local" not in rule
-    assert "runs on the laptop" in server.backend_rule("local")
-    assert server.backend_rule("auto", has_guard=False) == ""
 
 
 def test_silent_model_is_swapped_before_hermes_sees_anything(runner, guard):
