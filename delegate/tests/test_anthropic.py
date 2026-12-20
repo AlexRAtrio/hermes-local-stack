@@ -118,6 +118,19 @@ def runner(tmp_path, guard):
                      command=lambda prompt, extra, backend: [sys.executable, str(fake), str(prompt), *extra])
 
 
+def saved_files(folder, job, timeout=10):
+    """All of the folder's text, once the runner has finished saving `job` (its status changes a moment earlier)."""
+    end = time.time() + timeout
+    while True:
+        try:
+            if json.loads((folder / f"{job.id}.json").read_text(encoding="utf-8"))["status"] == job.status:
+                return "".join(f.read_text(encoding="utf-8") for f in folder.glob("*"))
+        except (OSError, ValueError):
+            pass
+        assert time.time() < end, "the job was never saved"
+        time.sleep(0.05)
+
+
 def wait_for(job, timeout=30):
     end = time.time() + timeout
     while job.status in ("queued", "running") and time.time() < end:
@@ -219,7 +232,7 @@ def test_errors_never_leak_the_key(runner, guard, tmp_path, caplog):
     assert json.loads(guard.spend_file.read_text(encoding="utf-8"))["last_error"]["kind"] == "no_credit"
     assert call(guard)[0] == 200                                       # works again: the warning goes away
     assert "last_error" not in json.loads(guard.spend_file.read_text(encoding="utf-8"))
-    files = "".join(f.read_text(encoding="utf-8") for f in (tmp_path / "jobs").glob("*"))
+    files = saved_files(tmp_path / "jobs", broke)
     assert KEY not in files + caplog.text + json.dumps(job.__dict__)
 
 

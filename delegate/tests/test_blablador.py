@@ -167,6 +167,19 @@ def runner(tmp_path, guard, monkeypatch):
     return r
 
 
+def saved_files(folder, job, timeout=10):
+    """All of the folder's text, once the runner has finished saving `job` (its status changes a moment earlier)."""
+    end = time.time() + timeout
+    while True:
+        try:
+            if json.loads((folder / f"{job.id}.json").read_text(encoding="utf-8"))["status"] == job.status:
+                return "".join(f.read_text(encoding="utf-8") for f in folder.glob("*"))
+        except (OSError, ValueError):
+            pass
+        assert time.time() < end, "the job was never saved"
+        time.sleep(0.05)
+
+
 def wait_for(job, timeout=30):
     end = time.time() + timeout
     while job.status in ("queued", "running") and time.time() < end:
@@ -230,7 +243,7 @@ def test_invalid_key_never_leaks(runner, guard, tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     job = wait_for(runner.submit("find the price BADKEY"))
     assert job.status == "failed" and "invalid_key" in job.error
-    files = "".join(f.read_text(encoding="utf-8") for f in (tmp_path / "jobs").glob("*"))
+    files = saved_files(tmp_path / "jobs", job)
     assert KEY not in files and KEY not in caplog.text and KEY not in json.dumps(job.__dict__)
 
 
